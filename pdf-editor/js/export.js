@@ -144,7 +144,14 @@
    * annotation carries an appearance stream drawn from the same shape ops
    * as the screen, so it looks identical in every viewer.
    * ------------------------------------------------------------------ */
-  const { PDFName, PDFString, PDFHexString } = PDFLib;
+  const { PDFName, PDFString, PDFHexString, PDFArray, PDFDict, PDFNumber, PDFBool, PDFRef } = PDFLib;
+  const APP_KEY = 'IshMarkup';
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  /** Fingerprint of the fields other programs change when a markup is edited. */
+  function sigOf(rect, contents, color, subj, author, ca) {
+    return JSON.stringify([(rect || []).map(r1), contents || '', (color || []).map(r3), subj || '', author || '', r3(ca == null ? 1 : ca)]);
+  }
   const num = (n) => {
     const r = Math.round(n * 1000) / 1000;
     return Object.is(r, -0) ? '0' : String(r);
@@ -360,8 +367,25 @@
             break;
         }
         d.Contents = txt(contents);
+        // App data so this app can restore the markup exactly when the file comes back.
+        // `sig` lets the importer detect edits made in another program.
+        const data = { v: 1, sig: sigOf(d.Rect, contents, d.C, a.subject || PE.geo.TYPE_NAMES[a.type], a.author || '', d.CA), scale };
+        if (a.type === 'count') Object.assign(data, { group: a.id, part: part.n, of: a.points.length, markup: { ...a, points: [] } });
+        else data.markup = a;
+        d[APP_KEY] = txt(JSON.stringify(data));
         const ref = ctx.register(ctx.obj(d));
         page.node.addAnnot(ref);
+        // Review status as a standard state reply (what Acrobat and Revu use for status)
+        if (a.status && (!part.n || part.n === 1)) {
+          const r = d.Rect;
+          const st = ctx.obj({
+            Type: 'Annot', Subtype: 'Text', Rect: [r[0], r[3] - 20, r[0] + 20, r[3]], F: 30, P: page.ref,
+            IRT: ref, T: txt(a.author || ''), NM: txt(a.id + '-status'), M: PDFString.fromDate(new Date()),
+            Contents: txt(`${a.author || ''} set status to ${a.status}`.trim()),
+            State: PDFString.of(a.status), StateModel: PDFString.of('Review'), Name: 'Comment',
+          });
+          page.node.addAnnot(ctx.register(st));
+        }
       }
     }
     doc.setModificationDate(new Date());
@@ -369,5 +393,133 @@
     return doc.save();
   }
 
-  PE.pdfio = { flatten, annotate, rotatePage, deletePage, appendPdf, insertBlank, newDocument };
+  /* ------------------------------------------------------------------
+   * Import: pull markup annotations (from this app, Bluebeam, Acrobat…)
+   * out of a PDF so they become editable here. Returns the raw annotation
+   * data in PDF coordinates plus the PDF bytes with those annotations
+   * (and their popups / replies) removed, so they are not drawn twice.
+   * Links, form fields and unsupported markups are left untouched.
+   * ------------------------------------------------------------------ */
+  const IMPORTABLE = new Set(['Square', 'Circle', 'Line', 'PolyLine', 'Polygon', 'Ink', 'FreeText', 'Stamp']);
+
+  async function extractMarkups(bytes) {
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    if (doc.isEncrypted) return { items: [], bytes: null };
+    const ctx = doc.context;
+    const N = (k) => PDFName.of(k);
+    const look = (d, k) => (d ? d.lookup(N(k)) : undefined);
+    const numOf = (v) => (v instanceof PDFNumber ? v.asNumber() : undefined);
+    const strOf = (v) => (v instanceof PDFString || v instanceof PDFHexString ? v.decodeText() : '');
+    const nameOf = (v) => (v instanceof PDFName ? v.decodeText() : '');
+    const arrOf = (v) => (v instanceof PDFArray ? v.asArray().map((x) => ctx.lookup(x)) : null);
+    const nums = (v) => { const a = arrOf(v); return a ? a.map((x) => numOf(x) || 0) : null; };
+    const keyOf = (raw) => (raw instanceof PDFRef ? raw.toString() : null);
+
+    function read(d, st, page) {
+      let json = null;
+      const js = strOf(look(d, APP_KEY));
+      if (js) { try { json = JSON.parse(js); } catch (e) { json = null; } }
+      if (st === 'Stamp' && !json) return null; // keep other programs' image stamps as they are
+      const bs = look(d, 'BS');
+      const border = nums(look(d, 'Border'));
+      let width = bs instanceof PDFDict ? numOf(look(bs, 'W')) : border ? border[2] : undefined;
+      const dash = bs instanceof PDFDict && nameOf(look(bs, 'S')) === 'D';
+      const be = look(d, 'BE');
+      const leRaw = look(d, 'LE');
+      const le = leRaw instanceof PDFName ? [nameOf(leRaw)] : (arrOf(leRaw) || []).map(nameOf);
+      const ink = arrOf(look(d, 'InkList'));
+      const meas = look(d, 'Measure');
+      let measure = null;
+      if (meas instanceof PDFDict) {
+        const x = arrOf(look(meas, 'X'));
+        const fx = x && x[0] instanceof PDFDict ? x[0] : null;
+        if (fx) measure = { unitsPerPt: numOf(look(fx, 'C')), unit: strOf(look(fx, 'U')), name: strOf(look(meas, 'R')) };
+      }
+      const item = {
+        page, st, json,
+        it: nameOf(look(d, 'IT')),
+        rect: nums(look(d, 'Rect')) || [0, 0, 0, 0],
+        rd: nums(look(d, 'RD')),
+        vertices: nums(look(d, 'Vertices')),
+        l: nums(look(d, 'L')),
+        cl: nums(look(d, 'CL')),
+        ink: ink ? ink.map((s) => nums(s) || []) : null,
+        le,
+        cloud: be instanceof PDFDict && nameOf(look(be, 'S')) === 'C',
+        color: nums(look(d, 'C')),
+        ic: nums(look(d, 'IC')),
+        ca: numOf(look(d, 'CA')),
+        width, dash,
+        da: strOf(look(d, 'DA')),
+        ds: strOf(look(d, 'DS')),
+        contents: strOf(look(d, 'Contents')),
+        rc: strOf(look(d, 'RC')),
+        author: strOf(look(d, 'T')),
+        subj: strOf(look(d, 'Subj')),
+        nm: strOf(look(d, 'NM')),
+        created: strOf(look(d, 'CreationDate')) || strOf(look(d, 'M')),
+        measure,
+        replies: [],
+      };
+      item.sigOk = !!(json && json.sig === sigOf(item.rect, item.contents, item.color, item.subj, item.author, item.ca));
+      return item;
+    }
+
+    const items = [];
+    let changed = false;
+    doc.getPages().forEach((page, pi) => {
+      const arr = page.node.Annots();
+      if (!arr) return;
+      const entries = arr.asArray().map((raw) => {
+        const d = ctx.lookup(raw);
+        return { raw, d: d instanceof PDFDict ? d : null };
+      });
+      const removed = new Set();
+      const byKey = new Map();
+      const popups = new Set();
+      for (const e of entries) {
+        if (!e.d || look(e.d, 'IRT')) continue;
+        const st = nameOf(look(e.d, 'Subtype'));
+        if (!IMPORTABLE.has(st)) continue;
+        const item = read(e.d, st, pi);
+        if (!item) continue;
+        items.push(item);
+        removed.add(e);
+        const k = keyOf(e.raw);
+        if (k) byKey.set(k, item);
+        const pp = e.d.get(N('Popup'));
+        if (pp) popups.add(String(pp));
+      }
+      // replies & review-status annotations attached to imported markups
+      for (const e of entries) {
+        if (!e.d || removed.has(e)) continue;
+        const irt = e.d.get(N('IRT'));
+        const parent = irt && byKey.get(String(irt));
+        if (!parent) continue;
+        parent.replies.push({
+          author: strOf(look(e.d, 'T')),
+          contents: strOf(look(e.d, 'Contents')),
+          state: strOf(look(e.d, 'State')),
+          model: strOf(look(e.d, 'StateModel')),
+          date: strOf(look(e.d, 'M')) || strOf(look(e.d, 'CreationDate')),
+        });
+        removed.add(e);
+        const pp = e.d.get(N('Popup'));
+        if (pp) popups.add(String(pp));
+      }
+      const removedKeys = new Set([...removed].map((e) => keyOf(e.raw)).filter(Boolean));
+      for (const e of entries) {
+        if (!e.d || removed.has(e) || nameOf(look(e.d, 'Subtype')) !== 'Popup') continue;
+        const parent = e.d.get(N('Parent'));
+        if (popups.has(keyOf(e.raw)) || (parent && removedKeys.has(String(parent)))) removed.add(e);
+      }
+      if (removed.size) {
+        page.node.set(N('Annots'), ctx.obj(entries.filter((e) => !removed.has(e)).map((e) => e.raw)));
+        changed = true;
+      }
+    });
+    return { items, bytes: changed ? await doc.save() : null };
+  }
+
+  PE.pdfio = { flatten, annotate, extractMarkups, rotatePage, deletePage, appendPdf, insertBlank, newDocument };
 })();

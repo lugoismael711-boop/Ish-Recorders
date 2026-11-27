@@ -33,6 +33,7 @@ npm start
 | **Pages** | Rotate, delete, insert a blank page, append another PDF |
 | **Search** | Find text across the document with highlighted hits |
 | **Saving** | Ctrl+S saves every markup as a standard PDF annotation, so it shows in the Markups List in Bluebeam Revu and Acrobat and can be edited there. Author, subject, comment and date carry over, and measurements keep their scale. **⋯ → Save flattened copy** burns markups into the page instead. Markups also auto-save in the browser, and you can export or import them as `.json` |
+| **Bluebeam round trip** | Opening a PDF turns the markups already in it into editable markups, whether they came from this app, Bluebeam Revu or Acrobat. That covers clouds, shapes, lines and arrows, pen strokes, text boxes, callouts, and length, polylength, area and perimeter measurements. Replies become part of the comment, review status (Accepted, Rejected…) carries over, and the measurement scale is picked up. Markups saved from this app come back exactly as they were unless someone changed them elsewhere, in which case the changes are kept. Links, form fields and markup types the app doesn't have stay in the PDF untouched |
 
 ## Measuring tips
 
@@ -53,7 +54,10 @@ and Ctrl+S save.
 
 - Bluebeam keeps a count as its own grouped object. Counts saved from here open as separate
   numbered circles, each with "Count n of N" in its comment.
-- Markups made in Bluebeam show up in this app but can't be edited here yet.
+- Bluebeam sticky notes, image stamps, text highlights/strikeouts and its own count markups open as
+  view-only. They stay in the PDF and are saved back unchanged.
+- Replies made in Bluebeam are merged into the markup's comment, so they go back to Bluebeam as
+  part of the comment rather than as separate replies.
 - Text search needs a text layer, so scanned drawings must go through OCR first.
 - Markup text uses Helvetica in the saved PDF, which supports Latin characters only.
 

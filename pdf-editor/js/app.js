@@ -244,29 +244,62 @@
   }
 
   /* ---------------- document loading ---------------- */
+  function loadPdfJs(bytes) {
+    const task = pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false });
+    task.onPassword = async (update, reason) => {
+      const r = await dialog({
+        title: reason === 2 ? 'Incorrect password — try again' : 'This PDF is password protected',
+        fields: [{ name: 'pw', label: 'Password', type: 'password' }],
+      });
+      if (r) update(r.pw);
+      else task.destroy();
+    };
+    return task.promise;
+  }
+
+  const IMPORT_SUBTYPES = new Set(['Square', 'Circle', 'Line', 'PolyLine', 'Polygon', 'Ink', 'FreeText', 'Stamp']);
+  async function hasMarkups(doc) {
+    for (let i = 1; i <= doc.numPages; i++) {
+      const anns = await (await doc.getPage(i)).getAnnotations();
+      if (anns.some((a) => IMPORT_SUBTYPES.has(a.subtype))) return true;
+    }
+    return false;
+  }
+
   async function openBytes(bytes, name, opts) {
     opts = opts || {};
-    let doc;
+    let doc, work = bytes, imported = null;
     try {
-      const task = pdfjsLib.getDocument({ data: bytes.slice(), isEvalSupported: false });
-      task.onPassword = async (update, reason) => {
-        const r = await dialog({
-          title: reason === 2 ? 'Incorrect password — try again' : 'This PDF is password protected',
-          fields: [{ name: 'pw', label: 'Password', type: 'password' }],
-        });
-        if (r) update(r.pw);
-        else task.destroy();
-      };
-      doc = await task.promise;
+      doc = await loadPdfJs(bytes);
     } catch (e) {
       console.error(e);
       toast('Could not open this PDF: ' + (e.message || e));
       return false;
     }
+    // Markups already in the file (from this app, Bluebeam, Acrobat…) become editable.
+    if (!opts.keepAnnots) {
+      try {
+        if (await hasMarkups(doc)) {
+          const ex = await PE.pdfio.extractMarkups(bytes);
+          if (ex.items.length) {
+            imported = ex.items;
+            if (ex.bytes) {
+              const d2 = await loadPdfJs(ex.bytes);
+              doc.destroy();
+              doc = d2;
+              work = ex.bytes;
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('Could not import markups from this PDF', e);
+        imported = null;
+      }
+    }
     const keepPage = opts.keepPage != null ? opts.keepPage : 0;
     if (state.doc) state.doc.destroy();
     state.doc = doc;
-    state.bytes = bytes;
+    state.bytes = work;
     state.fileName = name || state.fileName;
     state.textCache = {};
     state.draft = null;
@@ -284,11 +317,29 @@
       const saved = store.get('pe:doc:' + state.docKey, null);
       state.annots = (saved && saved.annots) || [];
       state.scales = (saved && saved.scales) || { all: G.DEFAULT_SCALE, pages: {} };
+      state.importedIds = (saved && saved.imported) || [];
       state.undo = [];
       state.redo = [];
       state.sel = null;
       state.dirty = false;
-      if (state.annots.length) toast(`Restored ${state.annots.length} markup${state.annots.length > 1 ? 's' : ''} from your last session`);
+      const restored = state.annots.length;
+      let added = 0;
+      if (imported) {
+        // Add markups from the file that this session hasn't seen (or deleted) yet.
+        const fromFile = importMarkups(imported, !restored);
+        const have = new Set(state.annots.map((a) => a.id));
+        const seen = new Set(state.importedIds);
+        for (const a of fromFile) {
+          if (have.has(a.id) || seen.has(a.id)) continue;
+          state.annots.push(a);
+          added++;
+        }
+        state.importedIds = [...seen, ...fromFile.map((a) => a.id)].filter((v, i, arr) => arr.indexOf(v) === i);
+        persist();
+      }
+      if (added && restored) toast(`Restored ${restored} markups and opened ${added} more from the PDF`);
+      else if (added) toast(`Opened ${added} markup${added > 1 ? 's' : ''} from this PDF — click any to edit`);
+      else if (restored) toast(`Restored ${restored} markup${restored > 1 ? 's' : ''} from your last session`);
     } else {
       state.docKey = hashBytes(bytes);
       persist();
@@ -306,6 +357,194 @@
     goToPage(Math.min(keepPage, pages.length - 1), true);
     refreshAll();
     return true;
+  }
+
+  /* ---------------- PDF annotations → editable markups ---------------- */
+  const r2 = (v) => Math.round(v * 100) / 100;
+  function pdfColor(c) {
+    if (!c || !c.length) return null;
+    let r, g, b;
+    if (c.length === 1) r = g = b = c[0];
+    else if (c.length === 3) [r, g, b] = c;
+    else if (c.length === 4) {
+      const [C, M, Y, K] = c;
+      r = (1 - C) * (1 - K); g = (1 - M) * (1 - K); b = (1 - Y) * (1 - K);
+    } else return null;
+    return '#' + [r, g, b].map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
+  }
+  function pdfDate(s) {
+    const m = /D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?(\d{2})?([Z+-])?(\d{2})?'?(\d{2})?/.exec(s || '');
+    if (!m) return new Date().toISOString();
+    let t = Date.UTC(+m[1], (+m[2] || 1) - 1, +m[3] || 1, +m[4] || 0, +m[5] || 0, +m[6] || 0);
+    if (m[7] === '+' || m[7] === '-') t -= (m[7] === '+' ? 1 : -1) * ((+m[8] || 0) * 60 + (+m[9] || 0)) * 60000;
+    return new Date(t).toISOString();
+  }
+  function unitFrom(u) {
+    u = String(u || '').trim().toLowerCase();
+    if (u === "'" || /^f(ee)?t|^foot/.test(u)) return 'ft';
+    if (u === '"' || /^in/.test(u)) return 'in';
+    if (u === 'mm') return 'mm';
+    if (u === 'cm') return 'cm';
+    if (u === 'm' || /^met/.test(u)) return 'm';
+    return null;
+  }
+  const MEASURE_SET = new Set(['length', 'polylength', 'perimeter', 'area']);
+
+  /** Convert one raw PDF annotation into app markups (generic, any program). */
+  function convertAnnot(it, vp) {
+    const V = (x, y) => vp.convertToViewportPoint(x, y).map(r2);
+    const pairs = (a) => {
+      const p = [];
+      for (let i = 0; i + 1 < (a || []).length; i += 2) p.push(V(a[i], a[i + 1]));
+      return p;
+    };
+    const box = (insetBorder) => {
+      const r = it.rect, rd = it.rd || [0, 0, 0, 0];
+      const inset = !it.rd && insetBorder ? (it.width || 0) / 2 : 0;
+      const a = V(Math.min(r[0], r[2]) + rd[0] + inset, Math.min(r[1], r[3]) + rd[1] + inset);
+      const b = V(Math.max(r[0], r[2]) - rd[2] - inset, Math.max(r[1], r[3]) - rd[3] - inset);
+      return [[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])]];
+    };
+    const op = it.ca == null ? 1 : it.ca;
+    const style = { stroke: pdfColor(it.color) || '#e53935', width: it.width == null ? 1 : it.width, opacity: op, fill: pdfColor(it.ic), fillOpacity: op, dash: !!it.dash, fontSize: 10 };
+    const base = { author: it.author || 'Unknown', created: pdfDate(it.created), comment: it.contents || '', status: '' };
+    const one = (type, points, extra) => [{ ...base, type, points, style, subject: it.subj || G.TYPE_NAMES[type], ...(extra || {}) }];
+    const le = it.le || [];
+    switch (it.st) {
+      case 'Square':
+        return one(it.cloud ? 'cloud' : 'rect', box(true));
+      case 'Circle':
+        return one('ellipse', box(true));
+      case 'Line': {
+        let pts = pairs(it.l).slice(0, 2);
+        if (pts.length < 2) return [];
+        if (it.it === 'LineDimension' || it.measure) return one('length', pts);
+        if (/Arrow/.test(le[1] || '')) return one('arrow', pts);
+        if (/Arrow/.test(le[0] || '')) return one('arrow', [pts[1], pts[0]]);
+        return one('line', pts);
+      }
+      case 'PolyLine': {
+        let pts = pairs(it.vertices);
+        if (pts.length < 2) return [];
+        if (it.it === 'PolyLineDimension' || it.measure) {
+          const closed = pts.length > 3 && G.dist(pts[0], pts[pts.length - 1]) < 0.5;
+          return closed ? one('perimeter', pts.slice(0, -1)) : one('polylength', pts);
+        }
+        return one('polyline', pts);
+      }
+      case 'Polygon': {
+        const pts = pairs(it.vertices);
+        if (pts.length < 3) return [];
+        if (it.it === 'PolygonDimension') return one('area', pts);
+        if (it.it === 'PolyLineDimension') return one('perimeter', pts);
+        if (it.cloud || it.it === 'PolygonCloud') return one('polycloud', pts);
+        return one('polygon', pts);
+      }
+      case 'Ink': {
+        const hl = /highlight/i.test(it.subj) || (op < 0.75 && style.width >= 6);
+        return (it.ink || []).map((s) => pairs(s)).filter((p) => p.length).map((pts) => ({ ...base, type: hl ? 'highlight' : 'pen', points: pts, style: { ...style }, subject: it.subj || (hl ? 'Highlight' : 'Pen') }));
+      }
+      case 'FreeText': {
+        const fsM = /([\d.]+)\s+Tf/.exec(it.da || '') || /font-size:\s*([\d.]+)/.exec(it.ds || '') || /([\d.]+)pt/.exec(it.ds || '');
+        const colM = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg/.exec(it.da || '');
+        const dsCol = /color:\s*(#[0-9a-f]{6})/i.exec(it.ds || '');
+        const textColor = colM ? pdfColor([+colM[1], +colM[2], +colM[3]]) : dsCol ? dsCol[1] : pdfColor(it.color) || '#000000';
+        const text = it.contents || (it.rc || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
+        const st = { ...style, stroke: textColor, fontSize: fsM ? +fsM[1] : 12, width: it.width == null ? 0 : it.width };
+        const b = box(false);
+        const ex = { text, comment: '', style: st };
+        if (it.it === 'FreeTextCallout' && it.cl && it.cl.length >= 4) return one('callout', [V(it.cl[0], it.cl[1]), ...b], ex);
+        return one('text', b, ex);
+      }
+      default:
+        return [];
+    }
+  }
+
+  /** Turn extracted PDF annotations into markups; restores this app's own data exactly when unedited. */
+  function importMarkups(items, applyScales) {
+    const out = [];
+    const groups = new Map();
+    const pageScales = {};
+    const ids = new Set();
+    for (const it of items) {
+      const pg = state.pages[it.page];
+      if (!pg) continue;
+      const j = it.json && it.json.v === 1 ? it.json : null;
+      if (it.measure && it.measure.unitsPerPt > 0 && unitFrom(it.measure.unit)) {
+        const sc = { unitsPerPt: it.measure.unitsPerPt, unit: unitFrom(it.measure.unit) };
+        sc.name = scaleName(sc);
+        pageScales[it.page] = pageScales[it.page] || sc;
+      }
+      if (j && j.scale && j.scale.unitsPerPt) pageScales[it.page] = j.scale;
+      // count markers from this app: regroup into one count
+      if (j && j.group) {
+        const r = it.rect;
+        const c = pg.vp.convertToViewportPoint((r[0] + r[2]) / 2, (r[1] + r[3]) / 2).map(r2);
+        if (!groups.has(j.group)) groups.set(j.group, { page: it.page, markup: j.markup, parts: [] });
+        groups.get(j.group).parts.push({ n: j.part, c });
+        continue;
+      }
+      let res;
+      if (j && it.sigOk) res = [{ ...j.markup }];
+      else {
+        res = convertAnnot(it, pg.vp);
+        if (j && j.markup && res.length) {
+          // edited elsewhere: keep this app's details, take geometry/colour/text from the PDF
+          const g = res[0], m = j.markup;
+          let points = g.points;
+          if ((m.type === 'cloud' || m.type === 'stamp' || m.type === 'rect' || m.type === 'ellipse') && points.length !== 2) {
+            const b = G.bbox(points);
+            points = [[b.x, b.y], [b.x + b.w, b.y + b.h]];
+          }
+          if (m.type === 'stamp') points = (() => { const r = it.rect; const a = pg.vp.convertToViewportPoint(r[0], r[1]), b = pg.vp.convertToViewportPoint(r[2], r[3]); return [[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])]].map((p) => p.map(r2)); })();
+          const comment = MEASURE_SET.has(m.type) ? (it.contents || '').split('\n').slice(1).join('\n') : m.type === 'text' || m.type === 'callout' || m.type === 'stamp' ? m.comment : it.contents;
+          res = [{
+            ...m, points, subject: it.subj || m.subject, author: it.author || m.author, comment: comment == null ? m.comment : comment,
+            text: m.type === 'text' || m.type === 'callout' ? g.text : m.text,
+            style: { ...m.style, stroke: g.style.stroke, opacity: g.style.opacity, ...(it.ic ? { fill: g.style.fill } : {}) },
+          }];
+        } else if (!j) {
+          res.forEach((a) => {
+            if (MEASURE_SET.has(a.type)) a.comment = (a.comment || '').split('\n').slice(1).join('\n');
+          });
+        }
+      }
+      res.forEach((a, k) => {
+        a.page = it.page;
+        a.id = (j && j.markup && j.markup.id) || (it.nm ? it.nm + (res.length > 1 ? '-' + k : '') : '') || uid();
+        applyReplies(a, it.replies);
+        out.push(a);
+      });
+    }
+    for (const [gid, g] of groups) {
+      const base = g.markup || { type: 'count', style: { ...DEFAULT_STYLES.count }, subject: 'Count', author: state.author, created: new Date().toISOString(), comment: '', status: '' };
+      out.push({ ...base, id: gid, type: 'count', page: g.page, points: g.parts.sort((a, b) => a.n - b.n).map((p) => p.c) });
+    }
+    out.forEach((a) => {
+      if (ids.has(a.id)) a.id = uid();
+      ids.add(a.id);
+      a.style = { ...(DEFAULT_STYLES[a.type] || {}), ...(a.style || {}) };
+    });
+    if (applyScales) {
+      const entries = Object.entries(pageScales);
+      if (entries.length) {
+        const same = entries.every(([, s]) => s.unit === entries[0][1].unit && Math.abs(s.unitsPerPt - entries[0][1].unitsPerPt) < 1e-9);
+        state.scales = same ? { all: entries[0][1], pages: {} } : { all: state.scales.all || G.DEFAULT_SCALE, pages: Object.fromEntries(entries) };
+      }
+    }
+    return out;
+  }
+
+  function applyReplies(a, replies) {
+    for (const r of replies || []) {
+      if (r.model === 'Review' && r.state) {
+        const st = r.state.charAt(0).toUpperCase() + r.state.slice(1).toLowerCase();
+        a.status = st === 'None' ? '' : st;
+      } else if (r.contents && !r.state) {
+        a.comment = (a.comment ? a.comment + '\n' : '') + `${r.author || 'Reply'}: ${r.contents}`;
+      }
+    }
   }
 
   async function openFile(file) {
@@ -692,7 +931,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       if (!state.docKey) return;
-      if (!store.set('pe:doc:' + state.docKey, { annots: state.annots, scales: state.scales, name: state.fileName, t: Date.now() })) {
+      if (!store.set('pe:doc:' + state.docKey, { annots: state.annots, scales: state.scales, imported: state.importedIds || [], name: state.fileName, t: Date.now() })) {
         toast('Browser storage is full — export your markups (.json) to keep them');
       }
     }, 400);
@@ -1590,7 +1829,7 @@
       console.error(e);
       return toast('Save failed: ' + (e.message || e), 6000);
     }
-    const name = `${baseName()}${state.annots.length ? (flat ? '-flattened' : '-markup') : ''}.pdf`;
+    const name = `${baseName().replace(/-(markup|flattened)$/i, '')}${state.annots.length ? (flat ? '-flattened' : '-markup') : ''}.pdf`;
     const blob = new Blob([out], { type: 'application/pdf' });
     if (window.showSaveFilePicker) {
       try {
