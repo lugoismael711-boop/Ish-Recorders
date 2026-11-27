@@ -32,7 +32,7 @@ npm start
 | **Tool Chest** | Save any tool with its settings (such as "Area – Flooring (blue)") and reuse it in one click |
 | **Pages** | Rotate, delete, insert a blank page, append another PDF |
 | **Search** | Find text across the document with highlighted hits |
-| **Saving** | Ctrl+S writes a new PDF with every markup flattened in, so it looks the same in Bluebeam, Acrobat or any viewer. Markups also auto-save in the browser and come back when you reopen the same PDF. Export or import them as `.json` |
+| **Saving** | Ctrl+S saves every markup as a standard PDF annotation, so it shows in the Markups List in Bluebeam Revu and Acrobat and can be edited there. Author, subject, comment and date carry over, and measurements keep their scale. **⋯ → Save flattened copy** burns markups into the page instead. Markups also auto-save in the browser, and you can export or import them as `.json` |
 
 ## Measuring tips
 
@@ -51,8 +51,9 @@ and Ctrl+S save.
 
 ## Limitations
 
-- Saved markups are flattened into the page, not stored as editable PDF annotations. Keep the
-  original PDF to keep editing; the app restores its markups automatically.
+- Bluebeam keeps a count as its own grouped object. Counts saved from here open as separate
+  numbered circles, each with "Count n of N" in its comment.
+- Markups made in Bluebeam show up in this app but can't be edited here yet.
 - Text search needs a text layer, so scanned drawings must go through OCR first.
 - Markup text uses Helvetica in the saved PDF, which supports Latin characters only.
 

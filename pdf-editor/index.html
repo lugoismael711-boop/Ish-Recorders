@@ -14,10 +14,12 @@
       <div class="tb-group">
         <button class="tb" data-action="new" title="New blank document"><i data-icon="file"></i></button>
         <button class="tb" data-action="open" title="Open PDF (Ctrl+O)"><i data-icon="open"></i></button>
-        <button class="tb" data-action="save" title="Save PDF with markups flattened (Ctrl+S)"><i data-icon="save"></i></button>
+        <button class="tb" data-action="save" title="Save PDF with editable markups — opens in Bluebeam/Acrobat (Ctrl+S)"><i data-icon="save"></i></button>
         <div class="menu-wrap">
           <button class="tb" data-menu="more" title="More file actions"><i data-icon="more"></i></button>
           <div class="menu" id="menu-more" hidden>
+            <button data-action="save-flat">Save flattened copy (markups burned in)</button>
+            <hr />
             <button data-action="export-csv">Export markup summary (CSV)</button>
             <button data-action="export-json">Export markups (.json)</button>
             <button data-action="import-json">Import markups (.json)</button>

@@ -1578,18 +1578,19 @@
   });
 
   /* ---------------- file actions ---------------- */
-  async function savePdf() {
+  async function savePdf(flat) {
     if (!state.doc) return toast('Open a PDF first');
     if (state.draft) await finishDraft();
     toast('Saving…', 10000);
     let out;
     try {
-      out = await PE.pdfio.flatten(state.bytes, state.annots, state.pages.map((p) => p.vp), scaleFor);
+      const fn = flat ? PE.pdfio.flatten : PE.pdfio.annotate;
+      out = await fn(state.bytes, state.annots, state.pages.map((p) => p.vp), scaleFor);
     } catch (e) {
       console.error(e);
       return toast('Save failed: ' + (e.message || e), 6000);
     }
-    const name = `${baseName()}${state.annots.length ? '-markup' : ''}.pdf`;
+    const name = `${baseName()}${state.annots.length ? (flat ? '-flattened' : '-markup') : ''}.pdf`;
     const blob = new Blob([out], { type: 'application/pdf' });
     if (window.showSaveFilePicker) {
       try {
@@ -1817,7 +1818,8 @@
     open: () => $('#file-input').click(),
     new: () => newBlank(),
     sample: () => sampleDrawing(),
-    save: () => savePdf(),
+    save: () => savePdf(false),
+    'save-flat': () => savePdf(true),
     undo, redo,
     'zoom-in': () => zoomBy(1.25),
     'zoom-out': () => zoomBy(0.8),
