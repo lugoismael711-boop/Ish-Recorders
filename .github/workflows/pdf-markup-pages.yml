@@ -1,0 +1,46 @@
+# Publishes the PDF markup app (pdf-editor/) to GitHub Pages.
+# One-time setup: repo Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+name: Publish PDF Markup to GitHub Pages
+
+on:
+  push:
+    branches: [add-recorder-app]
+    paths:
+      - 'pdf-editor/**'
+      - '.github/workflows/pdf-markup-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare site (web app only)
+        run: |
+          mkdir -p _site
+          cp -r pdf-editor/. _site/
+          rm -rf _site/electron _site/package.json _site/node_modules
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

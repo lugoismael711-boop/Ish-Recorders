@@ -12,7 +12,12 @@ cd pdf-editor
 python3 -m http.server 8000     # then visit http://localhost:8000
 ```
 
-**Share it with your team.** Put the `pdf-editor` folder on any static web host (Vercel, Netlify,
+**Published link.** `.github/workflows/pdf-markup-pages.yml` publishes this folder to
+GitHub Pages at <https://lugoismael711-boop.github.io/Ish-Recorders/> whenever `pdf-editor/`
+changes on the `add-recorder-app` branch. One-time setup: repo **Settings → Pages → Source:
+GitHub Actions**.
+
+**Share it with your team.** You can also put the `pdf-editor` folder on any static web host (Vercel, Netlify,
 GitHub Pages, an internal web server). Everyone opens the link, and in Chrome or Edge they can
 click **Install app** to get a desktop app that works offline and opens PDFs from Explorer/Finder.
 PDFs are never uploaded; they stay on each person's computer.
@@ -38,7 +43,7 @@ npm start
 | **Tool Chest** | Tool sets ready for takeoff and review: Markup, Review Stamps, Areas & Volumes (flooring, ceilings, concrete), Linear and Counts. Each tool remembers its color, settings, subject and label, so quantities group correctly in the summary. Save your own tools, then **Export** a set to a `.ishtools.json` file that teammates can **Import** |
 | **Pages** | Rotate, delete, insert a blank page, append another PDF |
 | **Search** | Find text across the document with highlighted hits |
-| **Saving** | **Ctrl+S** saves back into the PDF you opened, as Bluebeam does; **Ctrl+S** in Chrome/Edge writes the file in place. **Ctrl+Shift+S** saves a copy elsewhere. Markups stay editable in Bluebeam Revu and Acrobat, with author, subject, comments, status and measurement scale. A dot next to the file name shows unsaved changes. Recent files reopen with one click. **⋯ → Share PDF** sends the file through the system share menu, and **Save flattened copy** burns markups into the page. Work also auto-saves in the browser |
+| **Saving** | **Ctrl+S** saves back into the PDF you opened, as Bluebeam does (Chrome and Edge; other browsers download a copy). **Ctrl+Shift+S** saves a copy elsewhere. Markups stay editable in Bluebeam Revu and Acrobat, with author, subject, comments, status and measurement scale. A dot next to the file name shows unsaved changes. Recent files reopen with one click. **⋯ → Share PDF** sends the file through the system share menu, and **Save flattened copy** burns markups into the page. Work also auto-saves in the browser |
 | **Bluebeam round trip** | Opening a PDF turns the markups already in it into editable markups, whether they came from this app, Bluebeam Revu or Acrobat. That covers clouds, shapes, lines and arrows, pen strokes, text boxes, callouts, and length, polylength, area and perimeter measurements. Replies become part of the comment, review status (Accepted, Rejected…) carries over, and the measurement scale is picked up. Markups saved from this app come back exactly as they were unless someone changed them elsewhere, in which case the changes are kept. Links, form fields and markup types the app doesn't have stay in the PDF untouched |
 
 ## Measuring tips
