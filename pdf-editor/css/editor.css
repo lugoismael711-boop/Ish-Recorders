@@ -98,7 +98,8 @@ i[data-icon] { display: inline-grid; place-items: center; font-style: normal; }
 .tabs { display: flex; border-bottom: 1px solid var(--border); }
 .tab { flex: 1; border: 0; background: none; padding: 8px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
 .tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-.tab-body { overflow: auto; padding: 8px; flex: 1; min-height: 0; }
+.tab-body { overflow-y: auto; overflow-x: hidden; padding: 8px; flex: 1; min-height: 0; }
+.field-grid input, .field-grid .row { min-width: 0; max-width: 100%; }
 
 .page-tools { display: flex; gap: 2px; margin-bottom: 6px; }
 #thumbs { display: flex; flex-direction: column; align-items: center; gap: 10px; padding-bottom: 20px; }
@@ -151,7 +152,7 @@ textarea { resize: vertical; width: 100%; }
 /* ---------- properties ---------- */
 .props-title { font-weight: 600; margin: 2px 0 8px; }
 .field-grid { display: grid; gap: 8px; }
-.field-grid label { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.field-grid label { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .field-grid label.check { display: flex; }
 .field-grid input[type='color'] { width: 100%; height: 26px; padding: 0 2px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel-2); }
 .field-grid input[type='range'] { width: 100%; min-width: 0; }
@@ -164,7 +165,17 @@ label.block input, label.block select, label.block textarea { display: block; wi
 .check { display: flex; align-items: center; gap: 6px; }
 .measure-box { background: var(--accent-soft); border-radius: 6px; padding: 8px; font-weight: 600; margin-bottom: 8px; }
 .scale-box select { width: 100%; }
-#chest { display: grid; gap: 4px; margin-bottom: 10px; }
+#chest { display: grid; gap: 6px; margin-bottom: 10px; }
+.chest-set { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.chest-set > summary { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 8px; cursor: pointer; font-weight: 600; list-style: none; }
+.chest-set > summary::-webkit-details-marker { display: none; }
+.chest-set > summary::before { content: '▸'; margin-right: 6px; color: var(--muted); transition: transform 0.15s; }
+.chest-set[open] > summary::before { transform: rotate(90deg); }
+.chest-set > summary .mini { width: 24px; height: 24px; }
+.chest-set > summary .mini svg { width: 15px; height: 15px; }
+.chest-items { display: grid; gap: 3px; padding: 0 6px 6px; }
+.chest-item.active { border-color: var(--accent); background: var(--accent-soft); }
+.linkish { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 6px 0; }
 .chest-item { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; background: var(--panel-2); text-align: left; }
 .chest-item:hover { border-color: var(--accent); }
 .chest-item .sw { width: 14px; height: 14px; border-radius: 3px; flex: none; border: 1px solid rgba(0, 0, 0, 0.2); }
@@ -216,3 +227,13 @@ kbd { background: var(--panel-2); border: 1px solid var(--border); border-radius
   .brand { display: none; }
   .markups { height: 140px; }
 }
+
+/* ---------- files ---------- */
+.menu kbd { float: right; margin-left: 12px; }
+.menu-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; padding: 6px 10px 2px; }
+.recent { text-align: left; margin: 8px 0 4px; }
+#recent-list { display: grid; gap: 2px; max-height: 220px; overflow: auto; }
+.recent-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; text-align: left; }
+.recent-item:hover { background: var(--tool-hover); border-color: var(--border); }
+.recent-item svg { width: 16px; height: 16px; color: var(--accent); }
+#st-file.unsaved::after { content: ' ●'; color: #f0883e; }

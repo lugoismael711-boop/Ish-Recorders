@@ -5,14 +5,19 @@ computer: files are never uploaded. Use it in any modern browser or as a desktop
 
 ## Run it
 
-**Browser (no install).** Open `index.html` in Chrome or Edge. Or serve the folder:
+**In a browser (no install).** Open `index.html` in Chrome or Edge, or serve the folder:
 
 ```bash
 cd pdf-editor
 python3 -m http.server 8000     # then visit http://localhost:8000
 ```
 
-**Desktop app.**
+**Share it with your team.** Put the `pdf-editor` folder on any static web host (Vercel, Netlify,
+GitHub Pages, an internal web server). Everyone opens the link, and in Chrome or Edge they can
+click **Install app** to get a desktop app that works offline and opens PDFs from Explorer/Finder.
+PDFs are never uploaded; they stay on each person's computer.
+
+**Desktop app (Electron).**
 
 ```bash
 cd pdf-editor
@@ -26,13 +31,14 @@ npm start
 | --- | --- |
 | **Viewing** | Continuous scroll, page thumbnails, fit width/page, Ctrl+wheel zoom around the cursor, pan (Space/H/middle mouse), light and dark themes |
 | **Markups** | Pen, highlighter, line, arrow, rectangle, ellipse, revision cloud, Cloud+ (polygon cloud), polyline, polygon, text box, callout, stamps (Approved, Approved as Noted, Revise & Resubmit, Rejected, custom…) |
-| **Measurement** | Calibrate from a known dimension or pick a preset scale (architectural, engineering, metric), per page or all pages. Length, polylength, perimeter, area (with perimeter), count. Feet-inches output to 1/16" |
+| **Measurement** | Calibrate from a known dimension or pick a preset scale (architectural, engineering, metric), per page or all pages. Length, polylength, perimeter, area (polygon or rectangle), volume (area × depth, in cubic yards for imperial), diameter (with circle area), angle and count. Cutouts subtract openings from areas and volumes. Feet-inches output to 1/16" |
 | **Editing** | Select, move, reshape with vertex handles, nudge with arrow keys, copy/paste/duplicate, undo/redo, color, fill, line width, opacity, dash, font size |
-| **Markups list** | Sortable and filterable table with subject, page, label, measurement, author, date, status and comment. Live totals of length, area and count. CSV summary export |
-| **Tool Chest** | Save any tool with its settings (such as "Area – Flooring (blue)") and reuse it in one click |
+| **Markups list** | Sortable and filterable table with subject, sheet/page label, label, measurement, author, date, status and comment, plus live totals |
+| **Excel export** | **Export to Excel** builds a `.xlsx` workbook like Bluebeam's Markups Summary: a *Summary* sheet with quantities grouped by subject and label plus totals, a *By Page* sheet, and a *Markups* sheet with every markup's length, perimeter, area, depth, volume, count, scale, author, date, status and comments. CSV is also available |
+| **Tool Chest** | Tool sets ready for takeoff and review: Markup, Review Stamps, Areas & Volumes (flooring, ceilings, concrete), Linear and Counts. Each tool remembers its color, settings, subject and label, so quantities group correctly in the summary. Save your own tools, then **Export** a set to a `.ishtools.json` file that teammates can **Import** |
 | **Pages** | Rotate, delete, insert a blank page, append another PDF |
 | **Search** | Find text across the document with highlighted hits |
-| **Saving** | Ctrl+S saves every markup as a standard PDF annotation, so it shows in the Markups List in Bluebeam Revu and Acrobat and can be edited there. Author, subject, comment and date carry over, and measurements keep their scale. **⋯ → Save flattened copy** burns markups into the page instead. Markups also auto-save in the browser, and you can export or import them as `.json` |
+| **Saving** | **Ctrl+S** saves back into the PDF you opened, as Bluebeam does; **Ctrl+S** in Chrome/Edge writes the file in place. **Ctrl+Shift+S** saves a copy elsewhere. Markups stay editable in Bluebeam Revu and Acrobat, with author, subject, comments, status and measurement scale. A dot next to the file name shows unsaved changes. Recent files reopen with one click. **⋯ → Share PDF** sends the file through the system share menu, and **Save flattened copy** burns markups into the page. Work also auto-saves in the browser |
 | **Bluebeam round trip** | Opening a PDF turns the markups already in it into editable markups, whether they came from this app, Bluebeam Revu or Acrobat. That covers clouds, shapes, lines and arrows, pen strokes, text boxes, callouts, and length, polylength, area and perimeter measurements. Replies become part of the comment, review status (Accepted, Rejected…) carries over, and the measurement scale is picked up. Markups saved from this app come back exactly as they were unless someone changed them elsewhere, in which case the changes are kept. Links, form fields and markup types the app doesn't have stay in the PDF untouched |
 
 ## Measuring tips
@@ -41,8 +47,12 @@ npm start
    Presets assume the PDF is at true sheet size, which is normal for CAD-exported sets.
 2. If the scale is unknown or the PDF was resized, use **Calibrate (K)**. Drag along a known
    dimension and enter its real length.
-3. Use **Length (M)**, **Area (Shift+R)** or **Count (O)**. Click points, then double-click or
-   press Enter to finish. Hold **Shift** to snap lines to 45°.
+3. Use **Length (M)**, **Area (Shift+R)**, **Volume (Shift+V)** or **Count (O)**, or pick a
+   ready-made tool from the **Tool Chest**. Click points, then double-click or press Enter to
+   finish. Hold **Shift** to snap lines to 45°.
+4. For an opening inside an area (a shaft or column), select the area and click **+ Cutout**.
+5. Set a volume's depth in **Properties → Depth**, such as `0'-4"`.
+6. Click **Export to Excel** for the quantity summary.
 
 ## Keyboard shortcuts
 

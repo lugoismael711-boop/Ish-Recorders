@@ -4,6 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Ish PDF Markup</title>
+  <meta name="theme-color" content="#1f6feb" />
+  <meta name="description" content="Bluebeam-style PDF markup, measurement and takeoff. Files stay on your computer." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="css/editor.css" />
 </head>
 <body>
@@ -14,12 +19,17 @@
       <div class="tb-group">
         <button class="tb" data-action="new" title="New blank document"><i data-icon="file"></i></button>
         <button class="tb" data-action="open" title="Open PDF (Ctrl+O)"><i data-icon="open"></i></button>
-        <button class="tb" data-action="save" title="Save PDF with editable markups — opens in Bluebeam/Acrobat (Ctrl+S)"><i data-icon="save"></i></button>
+        <button class="tb" data-action="save" title="Save (Ctrl+S) — markups stay editable in Bluebeam/Acrobat"><i data-icon="save"></i></button>
         <div class="menu-wrap">
           <button class="tb" data-menu="more" title="More file actions"><i data-icon="more"></i></button>
           <div class="menu" id="menu-more" hidden>
+            <div id="menu-recent"></div>
+            <button data-action="save-as">Save As… <kbd>Ctrl+Shift+S</kbd></button>
             <button data-action="save-flat">Save flattened copy (markups burned in)</button>
+            <button data-action="share">Share PDF… (email, Teams, AirDrop)</button>
+            <button data-action="copy-link">Copy link to this app</button>
             <hr />
+            <button data-action="export-excel">Export markup summary (Excel .xlsx)</button>
             <button data-action="export-csv">Export markup summary (CSV)</button>
             <button data-action="export-json">Export markups (.json)</button>
             <button data-action="import-json">Import markups (.json)</button>
@@ -61,7 +71,11 @@
         <button class="tb tool" data-tool="length" title="Length (M)"><i data-icon="length"></i></button>
         <button class="tb tool" data-tool="polylength" title="Polylength (Shift+M)"><i data-icon="polylength"></i></button>
         <button class="tb tool" data-tool="perimeter" title="Perimeter (Shift+A)"><i data-icon="perimeter"></i></button>
-        <button class="tb tool" data-tool="area" title="Area (Shift+R)"><i data-icon="area"></i></button>
+        <button class="tb tool" data-tool="area" title="Area – polygon (Shift+R)"><i data-icon="area"></i></button>
+        <button class="tb tool" data-tool="arearect" title="Area – rectangle (Shift+E)"><i data-icon="arearect"></i></button>
+        <button class="tb tool" data-tool="volume" title="Volume – area × depth (Shift+V)"><i data-icon="volume"></i></button>
+        <button class="tb tool" data-tool="diameter" title="Diameter / circle area (D)"><i data-icon="diameter"></i></button>
+        <button class="tb tool" data-tool="angle" title="Angle – click 3 points (U)"><i data-icon="angle"></i></button>
         <button class="tb tool" data-tool="count" title="Count (O) — click each item, Enter to finish"><i data-icon="count"></i></button>
       </div>
       <div class="tb-group right">
@@ -79,6 +93,7 @@
           <option value="custom" hidden>—</option>
         </select>
         <button class="tb" data-action="zoom-in" title="Zoom in (Ctrl +)"><i data-icon="plus"></i></button>
+        <button class="btn small primary" id="install-btn" data-action="install" title="Install as an app on this computer (works offline, opens PDFs)" hidden>Install app</button>
         <button class="tb" data-action="theme" title="Toggle light/dark"><i data-icon="theme"></i></button>
       </div>
     </header>
@@ -122,6 +137,10 @@
                 <button class="btn" data-action="new">New blank sheet</button>
                 <button class="btn" data-action="sample">Try a sample drawing</button>
               </div>
+              <div id="recent" class="recent" hidden>
+                <div class="menu-label">Recent files</div>
+                <div id="recent-list"></div>
+              </div>
               <p class="muted small">Everything stays on your computer — files are never uploaded.</p>
             </div>
           </div>
@@ -147,10 +166,12 @@
             <label>Fill opacity <span class="row"><input type="range" id="p-fill-opacity" min="0.05" max="1" step="0.05" /><output id="p-fill-opacity-out"></output></span></label>
             <label>Font size <input type="number" id="p-font" min="4" max="144" step="1" /></label>
             <label class="check"><input type="checkbox" id="p-dash" /> Dashed line</label>
+            <label id="p-depth-wrap" hidden>Depth <input type="text" id="p-depth" placeholder="0'-4&quot;" title="Depth for volume, e.g. 0'-4&quot;, 6&quot; or 0.33" /></label>
           </div>
           <div id="sel-props" hidden>
             <hr />
             <label class="block">Subject <input type="text" id="p-subject" /></label>
+            <label class="block">Label <input type="text" id="p-label" placeholder="e.g. Level 1 – Carpet" /></label>
             <label class="block" id="p-text-wrap">Text <textarea id="p-text" rows="3"></textarea></label>
             <label class="block">Comment <textarea id="p-comment" rows="3" placeholder="Add a note…"></textarea></label>
             <div class="row status-row">
@@ -165,6 +186,10 @@
               </label>
             </div>
             <div id="p-measure" class="measure-box" hidden></div>
+            <div class="row gap" id="cutout-row" hidden>
+              <button class="btn small" data-action="add-cutout" title="Subtract an opening (shaft, column, island) from this area">+ Cutout</button>
+              <button class="btn small" data-action="clear-cutouts">Remove cutouts</button>
+            </div>
             <div class="row gap">
               <button class="btn small" data-action="duplicate">Duplicate</button>
               <button class="btn small" data-action="to-chest">Add to Tool Chest</button>
@@ -199,9 +224,14 @@
           </div>
         </div>
         <div class="tab-body" data-body="chest" hidden>
-          <p class="muted small">Saved tools with their colors and settings. Click to use, right-click to remove.</p>
+          <p class="muted small">Tools saved with their colors, settings and subject. Click one to use it; right-click to edit or remove it.</p>
           <div id="chest"></div>
-          <button class="btn small" data-action="save-chest">+ Save current tool</button>
+          <div class="row gap">
+            <button class="btn small" data-action="save-chest">+ Save current tool</button>
+            <button class="btn small" data-action="import-tools" title="Add tool sets from a .ishtools.json file">Import…</button>
+            <button class="btn small" data-action="export-tools" title="Save all tool sets to a file you can share">Export all</button>
+          </div>
+          <button class="linkish small" data-action="restore-tools">Restore default tool sets</button>
         </div>
       </aside>
     </div>
@@ -215,7 +245,8 @@
         <label class="check small"><input type="checkbox" id="markup-page-only" /> Current page only</label>
         <span class="grow"></span>
         <span id="markup-totals" class="muted small"></span>
-        <button class="btn small" data-action="export-csv">Summary CSV</button>
+        <button class="btn small primary" data-action="export-excel" title="Bluebeam-style summary workbook">Export to Excel</button>
+        <button class="btn small" data-action="export-csv">CSV</button>
       </div>
       <div class="markups-table-wrap">
         <table id="markup-table">
@@ -256,6 +287,8 @@
   <input type="file" id="file-input" accept="application/pdf,.pdf" hidden />
   <input type="file" id="append-input" accept="application/pdf,.pdf" hidden />
   <input type="file" id="json-input" accept="application/json,.json" hidden />
+  <input type="file" id="tools-input" accept="application/json,.json" hidden />
+  <script src="js/xlsx.js"></script>
 
   <dialog id="dlg">
     <form method="dialog" id="dlg-form">

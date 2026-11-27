@@ -166,6 +166,7 @@
     pen: 'Ink', highlight: 'Ink', line: 'Line', arrow: 'Line', length: 'Line', rect: 'Square', ellipse: 'Circle',
     cloud: 'Polygon', polycloud: 'Polygon', polygon: 'Polygon', area: 'Polygon', polyline: 'PolyLine',
     polylength: 'PolyLine', perimeter: 'PolyLine', text: 'FreeText', callout: 'FreeText', stamp: 'Stamp', count: 'Circle',
+    volume: 'Polygon', diameter: 'Circle', angle: 'PolyLine',
   };
 
   function measureDict(ctx, scale) {
@@ -329,9 +330,16 @@
             d.Vertices = flat(pts);
             break;
           case 'area':
+          case 'volume':
             d.Vertices = flat(pts);
             d.IT = 'PolygonDimension';
             d.Measure = measureDict(ctx, scale);
+            break;
+          case 'diameter':
+            d.Measure = measureDict(ctx, scale);
+            break;
+          case 'angle':
+            d.Vertices = flat(pts.slice(0, 3));
             break;
           case 'polyline':
             d.Vertices = flat(pts);

@@ -193,12 +193,13 @@
   }
 
   /* ---------- scales & measurement formatting ---------- */
+  // vol/volK: volume label and factor from cubic base units (ft³ → yd³ for imperial takeoffs)
   const UNITS = {
-    ft: { label: 'ft', area: 'sf' },
-    in: { label: 'in', area: 'sq in' },
-    m: { label: 'm', area: 'm²' },
-    cm: { label: 'cm', area: 'cm²' },
-    mm: { label: 'mm', area: 'mm²' },
+    ft: { label: 'ft', area: 'sf', vol: 'cy', volK: 1 / 27 },
+    in: { label: 'in', area: 'sq in', vol: 'cu in', volK: 1 },
+    m: { label: 'm', area: 'm²', vol: 'm³', volK: 1 },
+    cm: { label: 'cm', area: 'cm²', vol: 'cm³', volK: 1 },
+    mm: { label: 'mm', area: 'mm²', vol: 'mm³', volK: 1 },
   };
 
   // unitsPerPt: real-world units represented by one PDF point (1/72 in) of paper.
@@ -238,12 +239,48 @@
     const dp = scale.unit === 'mm' ? 0 : 2;
     return `${v.toFixed(dp)} ${UNITS[scale.unit].label}`;
   }
+  function fmtVolume(v, scale) {
+    return `${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${UNITS[scale.unit].vol}`;
+  }
+
+  /** Parse a typed length such as 6", 0'-6 1/2", 4', 1.5 into the given unit. */
+  function parseLength(str, unit) {
+    const s = String(str == null ? '' : str).trim().replace(/[\u2032\u2019]/g, "'").replace(/[\u2033\u201d]/g, '"');
+    if (!s) return NaN;
+    if (!/['"]/.test(s)) {
+      const v = parseFloat(s);
+      return isFinite(v) ? v : NaN;
+    }
+    let ft = 0, inch = 0;
+    const fm = /(-?\d+(?:\.\d+)?)\s*'/.exec(s);
+    if (fm) ft = +fm[1];
+    const rest = (fm ? s.slice(fm.index + fm[0].length) : s).replace(/^[\s-]+/, '');
+    const im = /^(\d+(?:\.\d+)?)?(?:[\s-]*(\d+)\/(\d+))?\s*"/.exec(rest);
+    if (im) inch = (im[1] ? +im[1] : 0) + (im[2] ? im[2] / im[3] : 0);
+    const totalFt = ft + inch / 12;
+    return { ft: totalFt, in: totalFt * 12, m: totalFt * 0.3048, cm: totalFt * 30.48, mm: totalFt * 304.8 }[unit || 'ft'];
+  }
+
+  function angleAt(p0, v, p2) {
+    const a1 = Math.atan2(p0[1] - v[1], p0[0] - v[0]), a2 = Math.atan2(p2[1] - v[1], p2[0] - v[0]);
+    let d = Math.abs(a1 - a2) * 180 / Math.PI;
+    if (d > 180) d = 360 - d;
+    return d;
+  }
+
+  /** Net plan area of a polygon with cutouts (page units²). */
+  function netArea(a) {
+    let A = Math.abs(polyArea(a.points));
+    for (const h of a.holes || []) if (h.length > 2) A -= Math.abs(polyArea(h));
+    return Math.max(0, A);
+  }
+
   function fmtArea(v, scale) {
     const dp = scale.unit === 'mm' ? 0 : 2;
     return `${v.toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp })} ${UNITS[scale.unit].area}`;
   }
 
-  const MEASURE_TYPES = new Set(['length', 'polylength', 'area', 'count', 'perimeter']);
+  const MEASURE_TYPES = new Set(['length', 'polylength', 'area', 'count', 'perimeter', 'volume', 'diameter', 'angle']);
 
   /** Returns {value, text, raw:{length, area, count}} or null. */
   function measure(a, scale) {
@@ -261,9 +298,28 @@
         return { text: fmtLength(L, scale), raw: { length: L }, unit: scale.unit };
       }
       case 'area': {
-        const A = Math.abs(polyArea(p)) * k * k;
+        const A = netArea(a) * k * k;
         const P = polyLength(p, true) * k;
         return { text: fmtArea(A, scale), raw: { area: A, length: P }, unit: scale.unit, perimeter: fmtLength(P, scale) };
+      }
+      case 'volume': {
+        const A = netArea(a) * k * k;
+        const P = polyLength(p, true) * k;
+        const depth = +((a.style && a.style.depth) || 0);
+        const V = A * depth * UNITS[scale.unit].volK;
+        return {
+          text: fmtVolume(V, scale), raw: { volume: V, area: A, length: P, depth }, unit: scale.unit,
+          perimeter: fmtLength(P, scale), areaText: fmtArea(A, scale), depthText: fmtLength(depth, scale),
+        };
+      }
+      case 'diameter': {
+        const D = (p.length > 1 ? dist(p[0], p[1]) : 0) * k;
+        const A = Math.PI * (D / 2) * (D / 2);
+        return { text: `Ø ${fmtLength(D, scale)}`, raw: { length: D, area: A }, unit: scale.unit, areaText: fmtArea(A, scale) };
+      }
+      case 'angle': {
+        const deg = p.length > 2 ? angleAt(p[0], p[1], p[2]) : 0;
+        return { text: `${deg.toFixed(1)}°`, raw: { angle: deg }, unit: '°' };
       }
       case 'count':
         return { text: `${p.length}`, raw: { count: p.length }, unit: 'ea' };
@@ -389,13 +445,52 @@
         break;
       }
       case 'perimeter':
+      case 'volume':
       case 'area': {
         const closed = !ctx.preview;
-        paths.push({ ...base, fill: a.type === 'area' ? fill : null, cmds: polyCmds(p, closed) });
+        const cmds = polyCmds(p, closed);
+        if (closed && a.type !== 'perimeter') {
+          // cutouts: wind opposite to the outline so non-zero fill leaves holes
+          const outer = Math.sign(polyArea(p));
+          for (const h of a.holes || []) {
+            if (h.length < 3) continue;
+            cmds.push(...polyCmds(Math.sign(polyArea(h)) === outer ? h.slice().reverse() : h, true));
+          }
+        }
+        paths.push({ ...base, fill: a.type === 'perimeter' ? null : fill, cmds });
         if (p.length > 2) {
           const m = measure(a, ctx.scale);
           const c = centroid(p);
           label(texts, paths, c[0], c[1], m.text, fs, stroke);
+        }
+        break;
+      }
+      case 'diameter': {
+        const a0 = p[0], a1 = p[1] || p[0];
+        const c = [(a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2], r = dist(a0, a1) / 2;
+        if (r > 0.5) {
+          paths.push({ ...base, cmds: ellipseCmds({ x: c[0] - r, y: c[1] - r, w: r * 2, h: r * 2 }) });
+          paths.push({ ...base, fill: null, dash: [4, 3], width: Math.max(0.5, width * 0.6), cmds: polyCmds([a0, a1], false) });
+          const m = measure(a, ctx.scale);
+          label(texts, paths, c[0], c[1], m.text, fs, stroke);
+        }
+        break;
+      }
+      case 'angle': {
+        paths.push({ ...base, fill: null, cmds: polyCmds(p.slice(0, 3), false) });
+        if (p.length > 2 && dist(p[0], p[1]) > 1 && dist(p[2], p[1]) > 1) {
+          const v = p[1];
+          const rad = Math.min(24, dist(p[0], v) * 0.4, dist(p[2], v) * 0.4);
+          let a1 = Math.atan2(p[0][1] - v[1], p[0][0] - v[0]), a2 = Math.atan2(p[2][1] - v[1], p[2][0] - v[0]);
+          let d = a2 - a1;
+          while (d > Math.PI) d -= 2 * Math.PI;
+          while (d < -Math.PI) d += 2 * Math.PI;
+          const arc = [];
+          for (let i = 0; i <= 16; i++) arc.push([v[0] + rad * Math.cos(a1 + (d * i) / 16), v[1] + rad * Math.sin(a1 + (d * i) / 16)]);
+          paths.push({ ...base, fill: null, dash: null, width: Math.max(0.5, width * 0.75), cmds: polyCmds(arc, false) });
+          const mid = a1 + d / 2;
+          const m = measure(a, ctx.scale);
+          label(texts, paths, v[0] + (rad + fs * 1.6) * Math.cos(mid), v[1] + (rad + fs * 1.6) * Math.sin(mid), m.text, fs, stroke);
         }
         break;
       }
@@ -478,12 +573,12 @@
     pen: 'Pen', highlight: 'Highlight', line: 'Line', arrow: 'Arrow', rect: 'Rectangle', ellipse: 'Ellipse',
     cloud: 'Cloud', polycloud: 'Cloud+', polyline: 'Polyline', polygon: 'Polygon', text: 'Text Box',
     callout: 'Callout', stamp: 'Stamp', length: 'Length', polylength: 'Polylength', perimeter: 'Perimeter',
-    area: 'Area', count: 'Count',
+    area: 'Area', count: 'Count', volume: 'Volume', diameter: 'Diameter', angle: 'Angle',
   };
 
   PE.geo = {
     dist, bbox, rectFrom, polyLength, polyArea, centroid, distToSeg, pointInPoly, textWidth, wrapText,
-    shapeOps, markupBBox, hitTest, cmdsToD, flatten, measure, fmtLength, fmtArea, fmtFtIn,
+    shapeOps, markupBBox, hitTest, cmdsToD, flatten, measure, fmtLength, fmtArea, fmtVolume, fmtFtIn, parseLength, netArea,
     UNITS, SCALE_PRESETS, DEFAULT_SCALE, MEASURE_TYPES, TYPE_NAMES,
   };
 })();

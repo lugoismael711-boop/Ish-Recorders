@@ -55,16 +55,24 @@
     perimeter: { stroke: '#00897b', width: 1.5, opacity: 1, fontSize: 10 },
     area: { stroke: '#8e24aa', width: 1.5, opacity: 1, fill: '#ce93d8', fillOpacity: 0.35, fontSize: 10 },
     count: { stroke: '#e53935', width: 1.5, opacity: 1, fill: null, fillOpacity: 0.3, fontSize: 12 },
+    arearect: { stroke: '#8e24aa', width: 1.5, opacity: 1, fill: '#ce93d8', fillOpacity: 0.35, fontSize: 10 },
+    volume: { stroke: '#6d4c41', width: 1.5, opacity: 1, fill: '#bcaaa4', fillOpacity: 0.4, fontSize: 10, depth: 0.5 },
+    diameter: { stroke: '#1e88e5', width: 1.5, opacity: 1, fill: null, fillOpacity: 0.25, fontSize: 10 },
+    angle: { stroke: '#f4511e', width: 1.5, opacity: 1, fontSize: 10 },
+    cutout: { stroke: '#d32f2f', width: 1, opacity: 1, dash: true },
   };
-  const TOOL_LABELS = { select: 'Select', pan: 'Pan', calibrate: 'Calibrate', ...G.TYPE_NAMES };
-  const DRAG_TOOLS = new Set(['pen', 'highlight', 'line', 'arrow', 'rect', 'ellipse', 'cloud', 'text', 'callout', 'length', 'calibrate']);
-  const MULTI_TOOLS = new Set(['polycloud', 'polyline', 'polygon', 'polylength', 'perimeter', 'area', 'count']);
-  const LINE_TOOLS = new Set(['line', 'arrow', 'length', 'calibrate']);
-  const BOX_TOOLS = new Set(['rect', 'ellipse', 'cloud', 'text']);
-  const FILL_TYPES = new Set(['rect', 'ellipse', 'cloud', 'polycloud', 'polygon', 'text', 'callout', 'stamp', 'area', 'count']);
-  const FONT_TYPES = new Set(['text', 'callout', 'stamp', 'length', 'polylength', 'perimeter', 'area', 'count']);
+  const TOOL_LABELS = { select: 'Select', pan: 'Pan', calibrate: 'Calibrate', ...G.TYPE_NAMES, arearect: 'Area (rectangle)', cutout: 'Cutout' };
+  const DRAG_TOOLS = new Set(['pen', 'highlight', 'line', 'arrow', 'rect', 'ellipse', 'cloud', 'text', 'callout', 'length', 'calibrate', 'arearect', 'diameter']);
+  const MULTI_TOOLS = new Set(['polycloud', 'polyline', 'polygon', 'polylength', 'perimeter', 'area', 'count', 'volume', 'angle', 'cutout']);
+  const LINE_TOOLS = new Set(['line', 'arrow', 'length', 'calibrate', 'diameter']);
+  const BOX_TOOLS = new Set(['rect', 'ellipse', 'cloud', 'text', 'arearect']);
+  const FILL_TYPES = new Set(['rect', 'ellipse', 'cloud', 'polycloud', 'polygon', 'text', 'callout', 'stamp', 'area', 'count', 'arearect', 'volume', 'diameter']);
+  const FONT_TYPES = new Set(['text', 'callout', 'stamp', 'length', 'polylength', 'perimeter', 'area', 'count', 'arearect', 'volume', 'diameter', 'angle']);
+  // tools that create a markup of a different type
+  const TOOL_TYPE = { arearect: 'area' };
+  const toolType = (t) => TOOL_TYPE[t] || t;
   const TEXT_TYPES = new Set(['text', 'callout', 'stamp']);
-  const MIN_POINTS = { polycloud: 3, polyline: 2, polygon: 3, polylength: 2, perimeter: 3, area: 3, count: 1 };
+  const MIN_POINTS = { polycloud: 3, polyline: 2, polygon: 3, polylength: 2, perimeter: 3, area: 3, count: 1, volume: 3, angle: 3, cutout: 3 };
   const HINTS = {
     select: 'Click a markup to select · drag to move · drag handles to reshape · drag empty space to pan',
     pan: 'Drag to pan · Ctrl+wheel to zoom',
@@ -76,19 +84,69 @@
     stamp: 'Click to place stamp',
   };
 
-  const DEFAULT_CHEST = [
-    { name: 'Revision Cloud (red)', tool: 'cloud', style: { stroke: '#e53935', width: 2, opacity: 1, fill: null, fillOpacity: 0.2 } },
-    { name: 'Highlighter (yellow)', tool: 'highlight', style: { stroke: '#ffd600', width: 14, opacity: 0.5 } },
-    { name: 'Highlighter (green)', tool: 'highlight', style: { stroke: '#76ff03', width: 14, opacity: 0.45 } },
-    { name: 'Approved', tool: 'stamp', text: 'APPROVED', style: { stroke: '#2e7d32', width: 2, opacity: 0.9, fill: null, fillOpacity: 0.1, fontSize: 20 } },
-    { name: 'Approved as Noted', tool: 'stamp', text: 'APPROVED AS NOTED', style: { stroke: '#1565c0', width: 2, opacity: 0.9, fill: null, fillOpacity: 0.1, fontSize: 18 } },
-    { name: 'Revise & Resubmit', tool: 'stamp', text: 'REVISE & RESUBMIT', style: { stroke: '#ef6c00', width: 2, opacity: 0.9, fill: null, fillOpacity: 0.1, fontSize: 18 } },
-    { name: 'Rejected', tool: 'stamp', text: 'REJECTED', style: { stroke: '#c62828', width: 2, opacity: 0.9, fill: null, fillOpacity: 0.1, fontSize: 20 } },
-    { name: 'Area – Flooring (blue)', tool: 'area', style: { stroke: '#1565c0', width: 1.5, opacity: 1, fill: '#90caf9', fillOpacity: 0.35, fontSize: 10 } },
-    { name: 'Area – Demo (red hatch)', tool: 'area', style: { stroke: '#c62828', width: 1.5, opacity: 1, fill: '#ef9a9a', fillOpacity: 0.4, fontSize: 10 } },
-    { name: 'Count – Fixtures', tool: 'count', style: { stroke: '#6a1b9a', width: 1.5, opacity: 1, fill: '#ce93d8', fillOpacity: 0.4, fontSize: 12 } },
-    { name: 'Wall Length (teal)', tool: 'polylength', style: { stroke: '#00897b', width: 2, opacity: 1, fontSize: 10 } },
+  const T = (name, tool, style, extra) => ({ name, tool, style: { ...DEFAULT_STYLES[tool], ...style }, ...(extra || {}) });
+  const DEFAULT_SETS = [
+    {
+      name: 'Markup', items: [
+        T('Revision Cloud', 'cloud', { stroke: '#e53935', width: 2 }, { subject: 'Revision Cloud' }),
+        T('Cloud+ (polygon)', 'polycloud', { stroke: '#e53935', width: 2 }, { subject: 'Revision Cloud' }),
+        T('Callout', 'callout', { stroke: '#e53935', fontSize: 11 }, { subject: 'Callout' }),
+        T('Note', 'text', { stroke: '#1565c0', fontSize: 12, width: 1, fill: '#fff9c4' }, { subject: 'Note' }),
+        T('Arrow', 'arrow', { stroke: '#e53935', width: 2 }, { subject: 'Arrow' }),
+        T('Highlighter (yellow)', 'highlight', { stroke: '#ffd600', width: 14, opacity: 0.5 }, { subject: 'Highlight' }),
+        T('Highlighter (green)', 'highlight', { stroke: '#76ff03', width: 14, opacity: 0.45 }, { subject: 'Highlight' }),
+      ],
+    },
+    {
+      name: 'Review Stamps', items: [
+        T('Approved', 'stamp', { stroke: '#2e7d32', fontSize: 20 }, { text: 'APPROVED', subject: 'Approved' }),
+        T('Approved as Noted', 'stamp', { stroke: '#1565c0', fontSize: 18 }, { text: 'APPROVED AS NOTED', subject: 'Approved as Noted' }),
+        T('Revise & Resubmit', 'stamp', { stroke: '#ef6c00', fontSize: 18 }, { text: 'REVISE & RESUBMIT', subject: 'Revise & Resubmit' }),
+        T('Rejected', 'stamp', { stroke: '#c62828', fontSize: 20 }, { text: 'REJECTED', subject: 'Rejected' }),
+        T('Reviewed', 'stamp', { stroke: '#37474f', fontSize: 20 }, { text: 'REVIEWED', subject: 'Reviewed' }),
+      ],
+    },
+    {
+      name: 'Takeoff – Areas & Volumes', items: [
+        T('Flooring – Carpet', 'area', { stroke: '#1565c0', fill: '#90caf9', fillOpacity: 0.35 }, { subject: 'Flooring', label: 'Carpet' }),
+        T('Flooring – LVT', 'area', { stroke: '#00838f', fill: '#80deea', fillOpacity: 0.35 }, { subject: 'Flooring', label: 'LVT' }),
+        T('Ceiling – ACT', 'area', { stroke: '#6a1b9a', fill: '#ce93d8', fillOpacity: 0.3 }, { subject: 'Ceiling', label: 'ACT' }),
+        T('Demolition area', 'area', { stroke: '#c62828', fill: '#ef9a9a', fillOpacity: 0.4 }, { subject: 'Demolition' }),
+        T('Concrete slab 4"', 'volume', { stroke: '#5d4037', fill: '#bcaaa4', fillOpacity: 0.4, depth: 4 / 12 }, { subject: 'Concrete', label: 'Slab on grade 4"' }),
+        T('Concrete footing 12"', 'volume', { stroke: '#4e342e', fill: '#a1887f', fillOpacity: 0.45, depth: 1 }, { subject: 'Concrete', label: 'Footing 12"' }),
+      ],
+    },
+    {
+      name: 'Takeoff – Linear', items: [
+        T('Partition walls', 'polylength', { stroke: '#00897b', width: 2 }, { subject: 'Partitions' }),
+        T('Wall base', 'polylength', { stroke: '#6d4c41', width: 2 }, { subject: 'Base' }),
+        T('Room perimeter', 'perimeter', { stroke: '#3949ab', width: 1.5 }, { subject: 'Perimeter' }),
+        T('Pipe / conduit run', 'polylength', { stroke: '#f57c00', width: 2, dash: true }, { subject: 'Piping' }),
+      ],
+    },
+    {
+      name: 'Takeoff – Counts', items: [
+        T('Light fixtures', 'count', { stroke: '#6a1b9a', fill: '#ce93d8', fillOpacity: 0.4 }, { subject: 'Light Fixtures' }),
+        T('Receptacles', 'count', { stroke: '#ef6c00', fill: '#ffcc80', fillOpacity: 0.4 }, { subject: 'Receptacles' }),
+        T('Doors', 'count', { stroke: '#1565c0', fill: '#90caf9', fillOpacity: 0.4 }, { subject: 'Doors' }),
+        T('Plumbing fixtures', 'count', { stroke: '#00838f', fill: '#80deea', fillOpacity: 0.4 }, { subject: 'Plumbing Fixtures' }),
+      ],
+    },
   ];
+
+  /** Tool sets saved in this browser; migrates the older flat list. */
+  function loadChest() {
+    const sets = store.get('pe:chestSets', null);
+    if (Array.isArray(sets)) return sets;
+    const old = store.get('pe:chest', null);
+    const out = clone(DEFAULT_SETS);
+    if (Array.isArray(old) && old.length) {
+      const defaults = new Set(out.flatMap((s) => s.items.map((i) => i.name)));
+      const mine = old.filter((i) => i && i.tool && !defaults.has(i.name));
+      if (mine.length) out.push({ name: 'My Tools', items: mine });
+    }
+    return out;
+  }
 
   /* ---------------- state ---------------- */
   const savedStyles = store.get('pe:toolStyles', {});
@@ -116,9 +174,13 @@
     clipboard: null,
     dirty: false,
     spaceDown: false,
-    chest: store.get('pe:chest', null) || clone(DEFAULT_CHEST),
+    chest: null,
+    preset: null,
+    pageLabels: null,
     sort: { key: 'idx', dir: 1 },
   };
+
+  state.chest = loadChest();
 
   const viewer = $('#viewer');
   const pagesEl = $('#pages');
@@ -233,7 +295,7 @@
   const geoCache = new WeakMap();
   function geo(a) {
     const sc = scaleFor(a.page);
-    const sig = JSON.stringify([a.type, a.points, a.style, a.text, a.subtext, sc.unitsPerPt, sc.unit]);
+    const sig = JSON.stringify([a.type, a.points, a.holes, a.style, a.text, a.subtext, sc.unitsPerPt, sc.unit]);
     let c = geoCache.get(a);
     if (!c || c.sig !== sig) {
       const ctx = { scale: sc };
@@ -305,6 +367,11 @@
     state.draft = null;
     state.drag = null;
 
+    try {
+      state.pageLabels = await doc.getPageLabels();
+    } catch (e) {
+      state.pageLabels = null;
+    }
     const pages = [];
     for (let i = 1; i <= doc.numPages; i++) {
       const p = await doc.getPage(i);
@@ -347,10 +414,11 @@
     state.annots = state.annots.filter((a) => a.page < pages.length);
 
     $('#drop-hint').hidden = true;
-    $('#st-file').textContent = state.fileName;
+
     $('#page-count').textContent = pages.length;
     $('#page-input').max = pages.length;
-    document.title = `${state.fileName} — Ish PDF Markup`;
+    if (!opts.keepAnnots) state.fileHandle = null;
+    updateTitle();
     buildPages();
     buildThumbs();
     setZoom(state.zoomMode || state.scale, null, true);
@@ -388,7 +456,7 @@
     if (u === 'm' || /^met/.test(u)) return 'm';
     return null;
   }
-  const MEASURE_SET = new Set(['length', 'polylength', 'perimeter', 'area']);
+  const MEASURE_SET = new Set(['length', 'polylength', 'perimeter', 'area', 'volume', 'diameter']);
 
   /** Convert one raw PDF annotation into app markups (generic, any program). */
   function convertAnnot(it, vp) {
@@ -497,10 +565,17 @@
             const b = G.bbox(points);
             points = [[b.x, b.y], [b.x + b.w, b.y + b.h]];
           }
+          if (m.type === 'diameter') {
+            const b = G.bbox(points);
+            points = [[b.x, b.y + b.h / 2], [b.x + b.w, b.y + b.h / 2]];
+          }
+          const holes = m.holes && m.points && m.points.length === points.length
+            ? m.holes.map((h) => h.map((q) => [q[0] + points[0][0] - m.points[0][0], q[1] + points[0][1] - m.points[0][1]]))
+            : m.holes;
           if (m.type === 'stamp') points = (() => { const r = it.rect; const a = pg.vp.convertToViewportPoint(r[0], r[1]), b = pg.vp.convertToViewportPoint(r[2], r[3]); return [[Math.min(a[0], b[0]), Math.min(a[1], b[1])], [Math.max(a[0], b[0]), Math.max(a[1], b[1])]].map((p) => p.map(r2)); })();
           const comment = MEASURE_SET.has(m.type) ? (it.contents || '').split('\n').slice(1).join('\n') : m.type === 'text' || m.type === 'callout' || m.type === 'stamp' ? m.comment : it.contents;
           res = [{
-            ...m, points, subject: it.subj || m.subject, author: it.author || m.author, comment: comment == null ? m.comment : comment,
+            ...m, points, holes, subject: it.subj || m.subject, author: it.author || m.author, comment: comment == null ? m.comment : comment,
             text: m.type === 'text' || m.type === 'callout' ? g.text : m.text,
             style: { ...m.style, stroke: g.style.stroke, opacity: g.style.opacity, ...(it.ic ? { fill: g.style.fill } : {}) },
           }];
@@ -547,18 +622,6 @@
     }
   }
 
-  async function openFile(file) {
-    if (!file) return;
-    if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) {
-      toast('Please choose a PDF file');
-      return;
-    }
-    const buf = new Uint8Array(await file.arrayBuffer());
-    if (state.doc && state.dirty && !confirm('Open a new document? Your markups on the current one are kept in this browser, but have not been saved into a PDF.')) return;
-    state.zoomMode = 'fit-width';
-    await openBytes(buf, file.name);
-  }
-
   /* ---------------- page DOM & rendering ---------------- */
   let pageObserver = null;
   const visible = new Set();
@@ -594,7 +657,7 @@
       hl.append(layers.hl, layers.hlDraft);
       const lab = document.createElement('div');
       lab.className = 'page-label';
-      lab.textContent = `Page ${i + 1}`;
+      lab.textContent = pageLabel(i) !== String(i + 1) ? `${pageLabel(i)}  (page ${i + 1})` : `Page ${i + 1}`;
       el.append(canvas, hl, svg, lab);
       pagesEl.append(el);
       Object.assign(pg, { el, canvas, svg, layers, renderedScale: null });
@@ -699,7 +762,7 @@
       const w = 150, h = Math.round((150 * pg.vp.height) / pg.vp.width);
       c.style.width = w + 'px';
       c.style.height = h + 'px';
-      d.append(c, document.createTextNode(String(i + 1)));
+      d.append(c, document.createTextNode(pageLabel(i) !== String(i + 1) ? `${pageLabel(i)} · ${i + 1}` : String(i + 1)));
       d.addEventListener('click', () => goToPage(i));
       wrap.append(d);
       thumbObserver.observe(d);
@@ -877,7 +940,7 @@
     if (!d) return;
     const pg = state.pages[d.page];
     if (!pg) return;
-    const ops = G.shapeOps(d, { scale: scaleFor(d.page), preview: true });
+    const ops = G.shapeOps(expandDraft(d), { scale: scaleFor(d.page), preview: true });
     const svg = opsToSVG(ops);
     if (d.type === 'highlight') pg.layers.hlDraft.innerHTML = svg;
     else pg.layers.draft.innerHTML = svg;
@@ -887,8 +950,8 @@
       const pts = d.type === 'count' ? [] : d.points.slice(0, -1);
       for (const p of pts) s += `<circle cx="${p[0]}" cy="${p[1]}" r="${3 * k}" fill="#fff" stroke="${esc(d.style.stroke)}" stroke-width="${k}"/>`;
       // live measurement readout for in-progress measurement
-      const m = G.measure({ ...d, points: d.points }, scaleFor(d.page));
-      if (m && d.type !== 'count' && d.points.length > 1) setHint(`${G.TYPE_NAMES[d.type]}: ${m.text}`);
+      const m = G.measure(expandDraft(d), scaleFor(d.page));
+      if (m && d.type !== 'count' && d.points.length > 1) setHint(`${TOOL_LABELS[d.type]}: ${m.text}`);
       pg.layers.draft.insertAdjacentHTML('beforeend', s);
     }
   }
@@ -940,6 +1003,7 @@
   /** Call after any markup/scale mutation. */
   function changed(pages) {
     state.dirty = true;
+    updateTitle();
     if (pages) pages.forEach(renderAnnots);
     else renderAllAnnots();
     renderSel();
@@ -976,11 +1040,14 @@
   function setTool(t) {
     if (state.draft && state.draft.type !== t) finishDraft();
     state.tool = t;
+    state.preset = null;
+    if (document.querySelector('#chest .chest-item.active')) highlightChest();
     $$('.tool').forEach((b) => b.classList.toggle('active', b.dataset.tool === t));
     viewer.classList.toggle('tool-pan', t === 'pan');
     viewer.classList.toggle('tool-select', t === 'select');
     viewer.classList.toggle('tool-draw', t !== 'pan' && t !== 'select');
-    if (t !== 'select' && state.sel) {
+    if (t !== 'cutout') state.cutoutTarget = null;
+    if (t !== 'select' && t !== 'cutout' && state.sel) {
       state.sel = null;
       renderSel();
       refreshList();
@@ -1005,14 +1072,27 @@
     return [(e.clientX - r.left) / state.scale, (e.clientY - r.top) / state.scale];
   }
 
-  function newMarkup(d) {
+  /** Drafts of helper tools rendered/committed as a real markup type. */
+  function expandDraft(d) {
+    if (d.type === 'arearect') {
+      const r = G.rectFrom(d.points[0], d.points[1] || d.points[0]);
+      return { ...d, type: 'area', points: [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]] };
+    }
+    if (d.type === 'cutout') return { ...d, type: 'polygon' };
+    return d;
+  }
+
+  function newMarkup(d0) {
+    const d = expandDraft(d0);
+    const preset = state.preset && state.preset.tool === d0.type ? state.preset : null;
     const a = {
       id: uid(),
       type: d.type,
       page: d.page,
       points: d.points.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]),
       style: clone(d.style),
-      subject: G.TYPE_NAMES[d.type] || d.type,
+      subject: (preset && preset.subject) || G.TYPE_NAMES[d.type] || d.type,
+      label: (preset && preset.label) || '',
       author: state.author,
       created: new Date().toISOString(),
       comment: '',
@@ -1045,9 +1125,10 @@
       let pts = d.type === 'count' ? d.points : d.points.slice(0, -1);
       const tol = 0.75 / state.scale;
       pts = pts.filter((p, i) => i === 0 || G.dist(p, pts[i - 1]) > tol);
-      if (d.type !== 'count' && pts.length > 2 && G.dist(pts[0], pts[pts.length - 1]) < 6 / state.scale && d.type !== 'polyline' && d.type !== 'polylength') pts.pop();
+      if (!['count', 'polyline', 'polylength', 'angle'].includes(d.type) && pts.length > 2 && G.dist(pts[0], pts[pts.length - 1]) < 6 / state.scale) pts.pop();
       if (pts.length < MIN_POINTS[d.type]) return;
       d.points = pts;
+      if (d.type === 'cutout') return addCutout(d);
       commit(newMarkup(d));
     }
   }
@@ -1194,7 +1275,7 @@
       const hit = hitAt(i, p);
       if (hit) {
         select(hit.id);
-        state.drag = { kind: 'move', a: hit, start: p, orig: clone(hit.points), undone: false, page: i };
+        state.drag = { kind: 'move', a: hit, start: p, orig: clone(hit.points), origHoles: hit.holes ? clone(hit.holes) : null, undone: false, page: i };
       } else {
         select(null);
         startPan(e);
@@ -1218,8 +1299,19 @@
           dd.points[dd.points.length - 1] = last;
           dd.points.push(last.slice());
         }
+        if (t === 'angle' && dd.points.length >= 4) {
+          finishDraft();
+          return;
+        }
       } else {
-        state.draft = { type: t, page: i, points: t === 'count' ? [p] : [p, p.slice()], style: clone(state.toolStyles[t]) };
+        if (t === 'cutout') {
+          const target = state.annots.find((x) => x.id === state.cutoutTarget);
+          if (!target || target.page !== i) {
+            toast('Click inside the selected area to draw its cutout');
+            return;
+          }
+        }
+        state.draft = { type: t, page: i, points: t === 'count' ? [p] : [p, p.slice()], style: clone(state.toolStyles[t] || DEFAULT_STYLES[t]) };
       }
       renderDraft();
       return;
@@ -1263,6 +1355,7 @@
         dg.undone = true;
       }
       dg.a.points = dg.orig.map((q) => [q[0] + dx, q[1] + dy]);
+      if (dg.origHoles) dg.a.holes = dg.origHoles.map((h) => h.map((q) => [q[0] + dx, q[1] + dy]));
       renderAnnots(dg.a.page);
       renderSel();
       return;
@@ -1403,18 +1496,45 @@
     const off = offset == null ? 12 : offset;
     const b = clone(a);
     b.id = uid();
-    b.points = b.points.map((p) => [p[0] + off, p[1] + off]);
+    mapGeom(b, (p) => [p[0] + off, p[1] + off]);
     b.created = new Date().toISOString();
     b.author = state.author;
     commit(b);
     select(b.id);
   }
 
+  function mapGeom(a, fn) {
+    a.points = a.points.map(fn);
+    if (a.holes) a.holes = a.holes.map((h) => h.map(fn));
+  }
+
+  function startCutout() {
+    const a = selected();
+    if (!a || (a.type !== 'area' && a.type !== 'volume')) return toast('Select an area or volume first');
+    state.cutoutTarget = a.id;
+    setTool('cutout');
+    state.sel = a.id;
+    renderSel();
+    setHint('Click the corners of the cutout inside the area · double-click or Enter to finish');
+  }
+
+  function addCutout(d) {
+    const a = state.annots.find((x) => x.id === state.cutoutTarget);
+    if (!a || a.page !== d.page) return;
+    pushUndo();
+    a.holes = [...(a.holes || []), d.points.map((p) => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100])];
+    state.cutoutTarget = null;
+    setTool('select');
+    state.sel = a.id;
+    changed([a.page]);
+    toast(`Cutout added — net ${G.measure(a, scaleFor(a.page)).text}`);
+  }
+
   function nudge(dx, dy) {
     const a = selected();
     if (!a) return;
     pushUndo();
-    a.points = a.points.map((p) => [p[0] + dx, p[1] + dy]);
+    mapGeom(a, (p) => [p[0] + dx, p[1] + dy]);
     changed([a.page]);
   }
 
@@ -1432,6 +1552,7 @@
     stroke: $('#p-stroke'), fillOn: $('#p-fill-on'), fill: $('#p-fill'), width: $('#p-width'), opacity: $('#p-opacity'),
     fillOpacity: $('#p-fill-opacity'), font: $('#p-font'), dash: $('#p-dash'),
     subject: $('#p-subject'), text: $('#p-text'), comment: $('#p-comment'), status: $('#p-status'),
+    label: $('#p-label'), depth: $('#p-depth'),
   };
 
   function propTarget() {
@@ -1472,10 +1593,19 @@
       showField(P.font, FONT_TYPES.has(tgt.type));
       showField(P.dash, !['text', 'stamp', 'count', 'highlight'].includes(tgt.type));
       showField(P.width, tgt.type !== 'calibrate');
+      const isVol = tgt.type === 'volume';
+      $('#p-depth-wrap').hidden = !isVol;
+      if (isVol && document.activeElement !== P.depth) {
+        const sc = scaleFor(tgt.a ? tgt.a.page : state.current);
+        P.depth.value = G.fmtLength(+s.depth || 0, sc);
+      }
     }
     $('#sel-props').hidden = !a;
     if (a) {
       if (document.activeElement !== P.subject) P.subject.value = a.subject || '';
+      if (document.activeElement !== P.label) P.label.value = a.label || '';
+      $('#cutout-row').hidden = !(a.type === 'area' || a.type === 'volume');
+      $('[data-action=clear-cutouts]').hidden = !(a.holes && a.holes.length);
       if (document.activeElement !== P.comment) P.comment.value = a.comment || '';
       if (document.activeElement !== P.text) P.text.value = a.text || '';
       P.status.value = a.status || '';
@@ -1484,9 +1614,14 @@
       const mb = $('#p-measure');
       mb.hidden = !m;
       if (m) {
+        const holes = a.holes && a.holes.length ? ` · ${a.holes.length} cutout${a.holes.length > 1 ? 's' : ''}` : '';
         mb.innerHTML = a.type === 'area'
-          ? `Area: ${esc(m.text)}<br><span class="small">Perimeter: ${esc(m.perimeter)}</span>`
-          : a.type === 'count' ? `Count: ${m.text}` : `${G.TYPE_NAMES[a.type]}: ${esc(m.text)}`;
+          ? `Area: ${esc(m.text)}<br><span class="small">Perimeter: ${esc(m.perimeter)}${holes}</span>`
+          : a.type === 'volume'
+            ? `Volume: ${esc(m.text)}<br><span class="small">Area ${esc(m.areaText)} × depth ${esc(m.depthText)}${holes}<br>Perimeter: ${esc(m.perimeter)}</span>`
+            : a.type === 'diameter'
+              ? `Diameter: ${esc(m.text)}<br><span class="small">Area: ${esc(m.areaText)}</span>`
+              : a.type === 'count' ? `Count: ${m.text}` : `${G.TYPE_NAMES[a.type]}: ${esc(m.text)}`;
       }
     }
     const stampOn = state.tool === 'stamp' || (a && a.type === 'stamp');
@@ -1536,6 +1671,14 @@
   }));
   P.dash.addEventListener('change', () => applyProp((s) => (s.dash = P.dash.checked)));
   P.subject.addEventListener('input', () => applyProp((s, a) => a && (a.subject = P.subject.value)));
+  P.label.addEventListener('input', () => applyProp((s, a) => a && (a.label = P.label.value)));
+  P.depth.addEventListener('change', () => {
+    const tgt = propTarget();
+    const sc = scaleFor(tgt && tgt.a ? tgt.a.page : state.current);
+    const v = G.parseLength(P.depth.value, sc.unit);
+    if (!(v >= 0)) return toast(`Enter a depth such as 0'-4" or 0.33 (${sc.unit})`);
+    applyProp((st) => (st.depth = v));
+  });
   P.comment.addEventListener('input', () => applyProp((s, a) => a && (a.comment = P.comment.value)));
   P.status.addEventListener('change', () => applyProp((s, a) => a && (a.status = P.status.value)));
   P.text.addEventListener('input', () => applyProp((s, a) => {
@@ -1616,12 +1759,34 @@
   });
 
   /* ---------------- markups list ---------------- */
+  /** Quantity of a markup for lists, totals and exports. */
+  function qty(a, m) {
+    if (!m) return null;
+    const U = G.UNITS[m.unit];
+    switch (a.type) {
+      case 'area': return { kind: 'Area', value: m.raw.area, unit: U.area };
+      case 'volume': return { kind: 'Volume', value: m.raw.volume, unit: U.vol };
+      case 'count': return { kind: 'Count', value: m.raw.count, unit: 'ea' };
+      case 'angle': return { kind: 'Angle', value: m.raw.angle, unit: '°' };
+      default: return { kind: 'Length', value: m.raw.length, unit: U ? U.label : m.unit };
+    }
+  }
+  function fmtQty(kind, v, unit) {
+    if (kind === 'Length') return G.fmtLength(v, { unit });
+    if (kind === 'Count') return `${v} ea`;
+    return `${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unit}`;
+  }
+  function pageLabel(i) {
+    const l = state.pageLabels && state.pageLabels[i];
+    return l ? String(l) : String(i + 1);
+  }
+
   function rowData(a, idx) {
     const m = G.measure(a, scaleFor(a.page));
     return {
-      a, idx: idx + 1, subject: a.subject || G.TYPE_NAMES[a.type], page: a.page + 1,
-      label: a.type === 'stamp' ? a.text : (a.text || '').replace(/\s+/g, ' '),
-      measure: m ? m.text : '', m, author: a.author || '', date: a.created || '',
+      a, idx: idx + 1, subject: a.subject || G.TYPE_NAMES[a.type], page: a.page + 1, pageLabel: pageLabel(a.page),
+      label: a.label || (a.type === 'stamp' ? a.text : (a.text || '').replace(/\s+/g, ' ')),
+      measure: m ? m.text : '', m, q: qty(a, m), author: a.author || '', date: a.created || '',
       status: a.status || '', comment: a.comment || '',
     };
   }
@@ -1631,41 +1796,40 @@
     const pageOnly = $('#markup-page-only').checked;
     let rows = state.annots.map(rowData);
     if (pageOnly) rows = rows.filter((r) => r.a.page === state.current);
-    if (q) rows = rows.filter((r) => [r.subject, r.label, r.comment, r.author, r.status, r.measure].join(' ').toLowerCase().includes(q));
+    if (q) rows = rows.filter((r) => [r.subject, r.label, r.comment, r.author, r.status, r.measure, r.pageLabel].join(' ').toLowerCase().includes(q));
     const { key, dir } = state.sort;
     rows.sort((x, y) => {
       let a = x[key], b = y[key];
-      if (key === 'measure') { a = x.m ? Object.values(x.m.raw)[0] : -1; b = y.m ? Object.values(y.m.raw)[0] : -1; }
+      if (key === 'measure') { a = x.q ? x.q.value : -1; b = y.q ? y.q.value : -1; }
       return (a > b ? 1 : a < b ? -1 : 0) * dir;
     });
     return rows;
+  }
+
+  /** Sum quantities by kind+unit. */
+  function totals(rows) {
+    const tot = new Map();
+    for (const r of rows) {
+      if (!r.q || r.q.kind === 'Angle') continue;
+      const k = r.q.kind + '|' + r.q.unit;
+      tot.set(k, (tot.get(k) || 0) + r.q.value);
+    }
+    return [...tot].map(([k, v]) => {
+      const [kind, unit] = k.split('|');
+      return { kind, unit, value: v };
+    });
   }
 
   function refreshList() {
     const rows = listRows();
     const tb = $('#markup-table tbody');
     tb.innerHTML = rows
-      .map((r) => `<tr data-id="${r.a.id}" class="${r.a.id === state.sel ? 'sel' : ''}"><td>${r.idx}</td><td>${esc(r.subject)}</td><td>${r.page}</td>` +
+      .map((r) => `<tr data-id="${r.a.id}" class="${r.a.id === state.sel ? 'sel' : ''}"><td>${r.idx}</td><td>${esc(r.subject)}</td><td title="Page ${r.page}">${esc(r.pageLabel)}</td>` +
         `<td title="${esc(r.label)}">${esc(r.label)}</td><td>${esc(r.measure)}</td><td><span class="swatch" style="background:${esc(r.a.style.stroke)}"></span></td>` +
         `<td>${esc(r.author)}</td><td>${r.date ? esc(new Date(r.date).toLocaleString()) : ''}</td><td>${esc(r.status)}</td><td title="${esc(r.comment)}">${esc(r.comment)}</td></tr>`)
       .join('');
     $('#markup-count').textContent = state.annots.length;
-    // totals of measurements for listed rows, grouped by unit
-    const tot = {};
-    for (const r of rows) {
-      if (!r.m) continue;
-      const u = r.m.unit;
-      const k = r.a.type === 'area' ? 'area' : r.a.type === 'count' ? 'count' : 'length';
-      const key = k + '|' + u;
-      tot[key] = (tot[key] || 0) + (k === 'area' ? r.m.raw.area : k === 'count' ? r.m.raw.count : r.m.raw.length);
-    }
-    const parts = Object.entries(tot).map(([k, v]) => {
-      const [kind, unit] = k.split('|');
-      const sc = { unit };
-      if (kind === 'count') return `Count: ${v}`;
-      if (kind === 'area') return `Area: ${G.fmtArea(v, sc)}`;
-      return `Length: ${G.fmtLength(v, sc)}`;
-    });
+    const parts = totals(rows).map((t) => `${t.kind}: ${fmtQty(t.kind, t.value, t.unit)}`);
     $('#markup-totals').textContent = parts.length ? 'Totals — ' + parts.join(' · ') : '';
   }
 
@@ -1695,58 +1859,245 @@
 
   function exportCSV() {
     if (!state.annots.length) return toast('No markups to export');
-    const head = ['#', 'Subject', 'Type', 'Page', 'Label', 'Measurement', 'Value', 'Unit', 'Perimeter', 'Color', 'Author', 'Date', 'Status', 'Comment'];
+    const head = ['#', 'Subject', 'Label', 'Type', 'Page', 'Page Label', 'Measurement', 'Quantity', 'Unit', 'Color', 'Author', 'Date', 'Status', 'Comment'];
     const lines = [head.join(',')];
     state.annots.forEach((a, i) => {
       const r = rowData(a, i);
-      const val = r.m ? (a.type === 'area' ? r.m.raw.area : a.type === 'count' ? r.m.raw.count : r.m.raw.length) : '';
-      const unit = r.m ? (a.type === 'area' ? G.UNITS[r.m.unit].area : a.type === 'count' ? 'ea' : r.m.unit) : '';
-      lines.push([r.idx, r.subject, G.TYPE_NAMES[a.type], r.page, r.label, r.measure, val === '' ? '' : +(+val).toFixed(4), unit, a.type === 'area' ? r.m.perimeter : '',
+      lines.push([r.idx, r.subject, r.label, G.TYPE_NAMES[a.type], r.page, r.pageLabel, r.measure, r.q ? +r.q.value.toFixed(4) : '', r.q ? r.q.unit : '',
         a.style.stroke, r.author, r.date, r.status, r.comment].map(csvCell).join(','));
     });
     download('﻿' + lines.join('\r\n'), `${baseName()}-markups.csv`, 'text/csv');
   }
 
-  /* ---------------- tool chest ---------------- */
+  /** Bluebeam-style Markups Summary as an Excel workbook: Summary, By Page and Markups sheets. */
+  function exportExcel() {
+    if (!state.annots.length) return toast('No markups to export');
+    const S = PE.xlsx.ST;
+    const rows = state.annots.map(rowData);
+    const n4 = (v) => (v == null || !isFinite(v) ? null : Math.round(v * 10000) / 10000);
+
+    // --- Markups (one row per markup) ---
+    const mCols = [
+      ['#', 5, S.int], ['Subject', 22], ['Label', 22], ['Type', 12], ['Page', 7, S.int], ['Page Label', 12], ['Measurement', 18],
+      ['Length', 11], ['Length Unit', 8], ['Perimeter', 11], ['Area', 11], ['Area Unit', 8], ['Depth', 9], ['Volume', 11], ['Volume Unit', 9],
+      ['Count', 8, S.int], ['Angle (°)', 9], ['Scale', 18], ['Color', 9], ['Author', 16], ['Date', 17, S.date], ['Status', 11], ['Comments', 40, S.wrap], ['Text', 30, S.wrap],
+    ].map(([header, width, style]) => ({ header, width, style }));
+    const mRows = rows.map((r) => {
+      const a = r.a, m = r.m, raw = (m && m.raw) || {}, U = m && G.UNITS[m.unit];
+      const linear = ['length', 'polylength', 'perimeter', 'diameter'].includes(a.type);
+      const hasArea = ['area', 'volume', 'diameter'].includes(a.type);
+      return [
+        r.idx, r.subject, a.label || '', G.TYPE_NAMES[a.type], r.page, r.pageLabel, r.measure,
+        linear ? n4(raw.length) : null, linear && U ? U.label : '',
+        a.type === 'area' || a.type === 'volume' ? n4(raw.length) : null,
+        hasArea ? n4(raw.area) : null, hasArea && U ? U.area : '',
+        a.type === 'volume' ? n4(raw.depth) : null,
+        a.type === 'volume' ? n4(raw.volume) : null, a.type === 'volume' && U ? U.vol : '',
+        a.type === 'count' ? raw.count : null, a.type === 'angle' ? n4(raw.angle) : null,
+        m ? scaleFor(a.page).name || scaleName(scaleFor(a.page)) : '',
+        a.style.stroke || '', r.author, r.date ? new Date(r.date) : null, r.status, r.comment,
+        a.type === 'text' || a.type === 'callout' || a.type === 'stamp' ? a.text || '' : '',
+      ];
+    });
+
+    // --- Summary grouped by Subject + Label (like Bluebeam's Summary) ---
+    const group = (keyFn) => {
+      const g = new Map();
+      for (const r of rows) {
+        if (!r.q || r.q.kind === 'Angle') continue;
+        const k = keyFn(r) + '\u0000' + r.q.kind + '\u0000' + r.q.unit;
+        if (!g.has(k)) g.set(k, { r, items: 0, value: 0, pages: new Set() });
+        const e = g.get(k);
+        e.items++;
+        e.value += r.q.value;
+        e.pages.add(r.pageLabel);
+      }
+      return [...g.values()];
+    };
+    const sumGroups = group((r) => r.subject + '\u0000' + (r.a.label || '')).sort((x, y) => x.r.subject.localeCompare(y.r.subject) || (x.r.a.label || '').localeCompare(y.r.a.label || ''));
+    const sCols = [['Subject', 26], ['Label', 24], ['Measure', 10], ['Items', 8, S.int], ['Quantity', 14], ['Unit', 8], ['Pages', 30]].map(([header, width, style]) => ({ header, width, style }));
+    const sRows = sumGroups.map((e) => [e.r.subject, e.r.a.label || '', e.r.q.kind, e.items, n4(e.value), e.r.q.unit, [...e.pages].join(', ')]);
+    const sStyles = sumGroups.map((e) => [null, null, null, null, e.r.q.kind === 'Count' ? S.int : S.num]);
+    const sFooter = totals(rows).map((t) => ({
+      values: ['TOTAL', '', t.kind, rows.filter((r) => r.q && r.q.kind === t.kind && r.q.unit === t.unit).length, n4(t.value), t.unit, ''],
+      styles: [S.totalText, S.totalText, S.totalText, S.totalInt, t.kind === 'Count' ? S.totalInt : S.totalNum, S.totalText, S.totalText],
+    }));
+
+    // --- By page ---
+    const pGroups = group((r) => String(r.page).padStart(5, '0') + '\u0000' + r.subject + '\u0000' + (r.a.label || '')).sort((x, y) => x.r.page - y.r.page || x.r.subject.localeCompare(y.r.subject));
+    const pCols = [['Page', 7, S.int], ['Page Label', 14], ['Subject', 26], ['Label', 22], ['Measure', 10], ['Items', 8, S.int], ['Quantity', 14], ['Unit', 8]].map(([header, width, style]) => ({ header, width, style }));
+    const pRows = pGroups.map((e) => [e.r.page, e.r.pageLabel, e.r.subject, e.r.a.label || '', e.r.q.kind, e.items, n4(e.value), e.r.q.unit]);
+    const pStyles = pGroups.map((e) => [null, null, null, null, null, null, e.r.q.kind === 'Count' ? S.int : S.num]);
+
+    const title = `${state.fileName} — Markup Summary (${new Date().toLocaleDateString()})`;
+    const blob = PE.xlsx.workbook([
+      { name: 'Summary', title, columns: sCols, rows: sRows, styles: sStyles, footer: sFooter },
+      { name: 'By Page', title, columns: pCols, rows: pRows, styles: pStyles },
+      { name: 'Markups', columns: mCols, rows: mRows },
+    ]);
+    download(blob, `${baseName().replace(/-(markup|flattened)$/i, '')}-markups.xlsx`);
+    toast('Exported Excel markup summary');
+  }
+
+  /* ---------------- tool chest (tool sets) ---------------- */
+  function persistChest() {
+    store.set('pe:chestSets', state.chest);
+  }
+
+  function activatePreset(item) {
+    state.toolStyles[item.tool] = { ...DEFAULT_STYLES[item.tool], ...clone(item.style) };
+    if (item.text && item.tool === 'stamp') state.stampText = item.text;
+    store.set('pe:toolStyles', state.toolStyles);
+    setTool(item.tool);
+    state.preset = item;
+    highlightChest();
+    setHint(`${item.name} — ${toolHint(item.tool)}`);
+  }
+
+  function highlightChest() {
+    $$('#chest .chest-item').forEach((b) => {
+      const [si, ii] = b.dataset.key.split(':').map(Number);
+      b.classList.toggle('active', !!state.preset && state.chest[si] && state.chest[si].items[ii] === state.preset);
+    });
+  }
+
   function renderChest() {
     const wrap = $('#chest');
     wrap.innerHTML = '';
-    state.chest.forEach((c, k) => {
-      const b = document.createElement('button');
-      b.className = 'chest-item';
-      b.innerHTML = `<i data-icon="${c.tool}"></i><span class="sw" style="background:${esc(c.style.fill || c.style.stroke)}"></span><span>${esc(c.name)}</span>`;
-      b.title = `${TOOL_LABELS[c.tool]} — right-click to remove`;
-      b.addEventListener('click', () => {
-        state.toolStyles[c.tool] = { ...DEFAULT_STYLES[c.tool], ...clone(c.style) };
-        if (c.text && c.tool === 'stamp') state.stampText = c.text;
-        store.set('pe:toolStyles', state.toolStyles);
-        setTool(c.tool);
-        toast(`Tool: ${c.name}`);
-      });
-      b.addEventListener('contextmenu', (e) => {
+    state.chest.forEach((set, si) => {
+      const det = document.createElement('details');
+      det.className = 'chest-set';
+      det.open = set.open !== false;
+      det.addEventListener('toggle', () => { set.open = det.open; persistChest(); });
+      const sum = document.createElement('summary');
+      sum.innerHTML = `<span class="grow">${esc(set.name)} <span class="muted small">(${set.items.length})</span></span>` +
+        `<button class="mini" data-set-act="export" title="Export this tool set to share it"><i data-icon="save"></i></button>` +
+        `<button class="mini" data-set-act="menu" title="Rename or delete this set"><i data-icon="more"></i></button>`;
+      sum.addEventListener('click', async (e) => {
+        const act = e.target.closest('[data-set-act]');
+        if (!act) return;
         e.preventDefault();
-        if (!confirm(`Remove "${c.name}" from the Tool Chest?`)) return;
-        state.chest.splice(k, 1);
-        store.set('pe:chest', state.chest);
+        if (act.dataset.setAct === 'export') return exportToolSets([set], set.name);
+        const r = await dialog({
+          title: `Tool set: ${set.name}`,
+          fields: [{ name: 'name', label: 'Name', value: set.name }, { name: 'del', label: 'Delete this tool set', type: 'checkbox', value: false }],
+        });
+        if (!r) return;
+        if (r.del) {
+          if (!confirm(`Delete the "${set.name}" tool set and its ${set.items.length} tools?`)) return;
+          state.chest.splice(si, 1);
+        } else if (r.name.trim()) set.name = r.name.trim();
+        persistChest();
         renderChest();
       });
-      wrap.append(b);
+      det.append(sum);
+      const list = document.createElement('div');
+      list.className = 'chest-items';
+      set.items.forEach((c, ii) => {
+        const b = document.createElement('button');
+        b.className = 'chest-item';
+        b.dataset.key = `${si}:${ii}`;
+        b.innerHTML = `<i data-icon="${c.tool}"></i><span class="sw" style="background:${esc(c.style.fill || c.style.stroke)}"></span><span class="grow">${esc(c.name)}</span>`;
+        b.title = `${TOOL_LABELS[c.tool]}${c.subject ? ` · subject "${c.subject}"` : ''} — right-click to edit or remove`;
+        b.addEventListener('click', () => activatePreset(c));
+        b.addEventListener('contextmenu', async (e) => {
+          e.preventDefault();
+          const r = await dialog({
+            title: 'Edit tool',
+            fields: [
+              { name: 'name', label: 'Name', value: c.name },
+              { name: 'subject', label: 'Subject given to new markups', value: c.subject || '' },
+              { name: 'label', label: 'Label given to new markups', value: c.label || '' },
+              { name: 'del', label: 'Remove this tool', type: 'checkbox', value: false },
+            ],
+          });
+          if (!r) return;
+          if (r.del) set.items.splice(ii, 1);
+          else Object.assign(c, { name: r.name.trim() || c.name, subject: r.subject.trim(), label: r.label.trim() });
+          persistChest();
+          renderChest();
+        });
+        list.append(b);
+      });
+      det.append(list);
+      wrap.append(det);
     });
     PE.icons.hydrate(wrap);
+    highlightChest();
   }
 
   async function saveToChest(fromSel) {
     const a = fromSel ? selected() : null;
     const tool = a ? a.type : state.tool;
-    if (!DEFAULT_STYLES[tool] || tool === 'calibrate') return toast('Pick a markup tool first');
-    const r = await dialog({ title: 'Save to Tool Chest', fields: [{ name: 'n', label: 'Name', value: a ? a.subject : TOOL_LABELS[tool] }] });
-    if (!r || !r.n.trim()) return;
-    const item = { name: r.n.trim(), tool, style: clone(a ? a.style : state.toolStyles[tool]) };
+    if (!DEFAULT_STYLES[tool] || tool === 'calibrate' || tool === 'cutout') return toast('Pick a markup tool first');
+    const NEW = '__new';
+    const r = await dialog({
+      title: 'Save to Tool Chest',
+      fields: [
+        { name: 'name', label: 'Tool name', value: a ? a.label || a.subject : TOOL_LABELS[tool] },
+        { name: 'subject', label: 'Subject for new markups (groups quantities in the summary)', value: a ? a.subject : (state.preset && state.preset.subject) || TOOL_LABELS[tool] },
+        { name: 'label', label: 'Label (optional)', value: a ? a.label || '' : '' },
+        { name: 'set', label: 'Tool set', type: 'select', value: state.chest.length ? '0' : NEW, options: [...state.chest.map((s, i) => ({ value: String(i), label: s.name })), { value: NEW, label: 'New tool set…' }] },
+        { name: 'newSet', label: 'New tool set name (if creating one)', value: '' },
+      ],
+    });
+    if (!r || !r.name.trim()) return;
+    const item = { name: r.name.trim(), tool, subject: r.subject.trim(), label: r.label.trim(), style: clone(a ? a.style : state.toolStyles[tool]) };
     if (tool === 'stamp') item.text = a ? a.text : state.stampText;
-    state.chest.push(item);
-    store.set('pe:chest', state.chest);
+    let set;
+    if (r.set === NEW) {
+      set = { name: r.newSet.trim() || 'My Tools', items: [] };
+      state.chest.push(set);
+    } else set = state.chest[+r.set];
+    set.items.push(item);
+    set.open = true;
+    persistChest();
     renderChest();
     activateTab('chest');
+    toast(`Saved "${item.name}" to ${set.name}`);
+  }
+
+  function exportToolSets(sets, name) {
+    const data = { app: 'ish-pdf-markup', kind: 'toolsets', version: 1, sets: sets.map((s) => ({ name: s.name, items: s.items })) };
+    download(JSON.stringify(data, null, 1), `${(name || 'tool-chest').replace(/[^\w.-]+/g, '_')}.ishtools.json`, 'application/json');
+  }
+
+  async function importToolSets(file) {
+    try {
+      const o = JSON.parse(await file.text());
+      const sets = Array.isArray(o.sets) ? o.sets : Array.isArray(o) ? [{ name: 'Imported', items: o }] : null;
+      if (!sets) throw new Error('Not a tool set file');
+      let n = 0;
+      for (const s of sets) {
+        const items = (s.items || []).filter((it) => it && DEFAULT_STYLES[it.tool] && it.style);
+        let target = state.chest.find((x) => x.name === s.name);
+        if (!target) state.chest.push((target = { name: s.name || 'Imported', items: [] }));
+        for (const it of items) {
+          if (target.items.some((x) => x.name === it.name && x.tool === it.tool)) continue;
+          target.items.push(it);
+          n++;
+        }
+        target.open = true;
+      }
+      persistChest();
+      renderChest();
+      activateTab('chest');
+      toast(n ? `Imported ${n} tool${n === 1 ? '' : 's'}` : 'Those tools are already in your Tool Chest');
+    } catch (e) {
+      toast('Import failed: ' + e.message);
+    }
+  }
+
+  function restoreDefaultSets() {
+    let added = 0;
+    for (const d of DEFAULT_SETS) {
+      if (state.chest.some((s) => s.name === d.name)) continue;
+      state.chest.push(clone(d));
+      added++;
+    }
+    persistChest();
+    renderChest();
+    toast(added ? `Added ${added} default tool set${added > 1 ? 's' : ''}` : 'All default tool sets are already in the Tool Chest');
   }
 
   /* ---------------- search ---------------- */
@@ -1817,35 +2168,244 @@
   });
 
   /* ---------------- file actions ---------------- */
-  async function savePdf(flat) {
-    if (!state.doc) return toast('Open a PDF first');
+  /* ---------------- files: open, save in place, save as, recent, share ---------------- */
+  const canPick = 'showOpenFilePicker' in window;
+  const PDF_TYPES = [{ description: 'PDF document', accept: { 'application/pdf': ['.pdf'] } }];
+
+  /** Recently opened files (file handles kept in IndexedDB so they can be reopened with one click). */
+  const recentDB = {
+    db: null,
+    async open() {
+      if (this.db) return this.db;
+      if (!('indexedDB' in window) || !canPick) return null;
+      this.db = await new Promise((res, rej) => {
+        const r = indexedDB.open('ish-pdf-markup', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('recent', { keyPath: 'name' });
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      }).catch(() => null);
+      return this.db;
+    },
+    async run(mode, fn) {
+      const db = await this.open();
+      if (!db) return null;
+      return new Promise((res) => {
+        let req;
+        try {
+          const t = db.transaction('recent', mode);
+          req = fn(t.objectStore('recent'));
+          t.oncomplete = () => res(req ? req.result : null);
+          t.onerror = () => res(null);
+        } catch (e) {
+          res(null);
+        }
+      });
+    },
+    async list() {
+      return ((await this.run('readonly', (st) => st.getAll())) || []).sort((a, b) => b.time - a.time);
+    },
+    async add(handle) {
+      if (!handle) return;
+      await this.run('readwrite', (st) => st.put({ name: handle.name, handle, time: Date.now() }));
+      for (const x of (await this.list()).slice(12)) await this.remove(x.name);
+      renderRecent();
+    },
+    async remove(name) {
+      await this.run('readwrite', (st) => st.delete(name));
+    },
+  };
+
+  async function renderRecent() {
+    const items = await recentDB.list();
+    const html = items
+      .map((r, k) => `<button class="recent-item" data-recent="${k}" title="Open ${esc(r.name)}"><i data-icon="file"></i><span class="grow">${esc(r.name)}</span><span class="muted small">${esc(new Date(r.time).toLocaleDateString())}</span></button>`)
+      .join('');
+    $('#recent').hidden = !items.length;
+    $('#recent-list').innerHTML = html;
+    $('#menu-recent').innerHTML = items.length ? '<div class="menu-label">Open recent</div>' + items.slice(0, 8).map((r, k) => `<button data-recent="${k}">${esc(r.name)}</button>`).join('') + '<hr />' : '';
+    PE.icons.hydrate($('#recent-list'));
+    renderRecent.items = items;
+  }
+
+  async function openRecent(k) {
+    const r = (renderRecent.items || [])[k];
+    if (!r) return;
+    try {
+      let perm = await r.handle.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await r.handle.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted' && (await r.handle.requestPermission({ mode: 'read' })) !== 'granted') return toast('Permission to open the file was not given');
+      await openFile(await r.handle.getFile(), r.handle);
+    } catch (e) {
+      console.warn(e);
+      toast(`Couldn't open ${r.name} — it may have been moved or deleted`);
+      await recentDB.remove(r.name);
+      renderRecent();
+    }
+  }
+
+  function updateTitle() {
+    const name = state.fileName || 'No document';
+    document.title = state.doc ? `${state.dirty ? '● ' : ''}${name} — Ish PDF Markup` : 'Ish PDF Markup';
+    const st = $('#st-file');
+    st.textContent = state.doc ? name : 'No document';
+    st.classList.toggle('unsaved', !!(state.doc && state.dirty));
+    st.title = state.doc ? (state.dirty ? 'Unsaved changes (Ctrl+S to save)' : state.fileHandle ? 'Saved' : '') : '';
+  }
+
+  async function openFile(file, handle) {
+    if (!file) return;
+    if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) {
+      toast('Please choose a PDF file');
+      return;
+    }
+    const buf = new Uint8Array(await file.arrayBuffer());
+    if (state.doc && state.dirty && state.annots.length && !confirm(`You have unsaved changes in ${state.fileName}. Open another file anyway?\n\n(Your markups stay in this browser and come back when you reopen it.)`)) return;
+    state.zoomMode = 'fit-width';
+    const ok = await openBytes(buf, file.name);
+    if (ok) {
+      state.fileHandle = handle || null;
+      state.savedInPlace = false;
+      if (handle) recentDB.add(handle);
+      updateTitle();
+    }
+  }
+
+  async function pickAndOpen() {
+    if (!canPick) return $('#file-input').click();
+    try {
+      const [h] = await window.showOpenFilePicker({ types: PDF_TYPES, multiple: false, id: 'ish-pdf' });
+      await openFile(await h.getFile(), h);
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      console.warn(e);
+      $('#file-input').click(); // picker blocked (e.g. embedded page): fall back to the classic dialog
+    }
+  }
+
+  async function buildPdf(flat) {
+    if (!state.doc) {
+      toast('Open a PDF first');
+      return null;
+    }
     if (state.draft) await finishDraft();
     toast('Saving…', 10000);
-    let out;
     try {
       const fn = flat ? PE.pdfio.flatten : PE.pdfio.annotate;
-      out = await fn(state.bytes, state.annots, state.pages.map((p) => p.vp), scaleFor);
+      return await fn(state.bytes, state.annots, state.pages.map((p) => p.vp), scaleFor);
     } catch (e) {
       console.error(e);
-      return toast('Save failed: ' + (e.message || e), 6000);
+      toast('Save failed: ' + (e.message || e), 6000);
+      return null;
     }
-    const name = `${baseName().replace(/-(markup|flattened)$/i, '')}${state.annots.length ? (flat ? '-flattened' : '-markup') : ''}.pdf`;
+  }
+
+  function suggestedName(flat) {
+    return `${baseName().replace(/-(markup|flattened)$/i, '')}${state.annots.length ? (flat ? '-flattened' : '-markup') : ''}.pdf`;
+  }
+
+  function markSaved(name) {
+    state.dirty = false;
+    updateTitle();
+    toast(`Saved ${name}`);
+  }
+
+  /** Ctrl+S: write back to the file that was opened (like Bluebeam); otherwise Save As. */
+  async function save() {
+    if (!state.doc) return toast('Open a PDF first');
+    const h = state.fileHandle;
+    if (!h || !h.createWritable) return saveAs();
+    if (!state.savedInPlace) {
+      const ok = await dialog({
+        title: 'Save',
+        html: `<p>Save your markups into <b>${esc(h.name)}</b>? They stay editable here and in Bluebeam.</p><p class="muted small">To keep the original file unchanged, cancel and use Save As (Ctrl+Shift+S).</p>`,
+        ok: 'Save',
+      });
+      if (!ok) return;
+    }
+    const out = await buildPdf(false);
+    if (!out) return;
+    try {
+      if ((await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') return saveAs(out);
+      const w = await h.createWritable();
+      await w.write(new Blob([out], { type: 'application/pdf' }));
+      await w.close();
+      state.savedInPlace = true;
+      recentDB.add(h);
+      markSaved(h.name);
+    } catch (e) {
+      console.warn(e);
+      toast("Couldn't write to that file — choose where to save");
+      return saveAs(out);
+    }
+  }
+
+  async function saveAs(out, flat) {
+    if (!state.doc) return toast('Open a PDF first');
+    out = out || (await buildPdf(flat));
+    if (!out) return;
+    const name = suggestedName(flat);
     const blob = new Blob([out], { type: 'application/pdf' });
     if (window.showSaveFilePicker) {
       try {
-        const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
+        const h = await window.showSaveFilePicker({ suggestedName: name, types: PDF_TYPES, id: 'ish-pdf' });
         const w = await h.createWritable();
         await w.write(blob);
         await w.close();
-        state.dirty = false;
-        return toast(`Saved ${h.name}`);
+        if (flat) return toast(`Saved flattened copy ${h.name}`);
+        state.fileHandle = h;
+        state.savedInPlace = true;
+        state.fileName = h.name;
+        recentDB.add(h);
+        return markSaved(h.name);
       } catch (e) {
         if (e && e.name === 'AbortError') return toast('Save cancelled');
+        console.warn(e);
       }
     }
     download(blob, name);
-    state.dirty = false;
-    toast(`Saved ${name}`);
+    if (flat) return toast(`Saved flattened copy ${name}`);
+    markSaved(name);
+  }
+
+  function savePdf(flat) {
+    return flat ? saveAs(null, true) : save();
+  }
+
+  /** Share the marked-up PDF through the system share sheet (email, Teams, AirDrop…). */
+  async function sharePdf() {
+    const out = await buildPdf(false);
+    if (!out) return;
+    const name = suggestedName(false);
+    const file = new File([out], name, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: name });
+        return toast('Shared');
+      } catch (e) {
+        if (e && e.name === 'AbortError') return toast('Share cancelled');
+      }
+    }
+    download(file, name);
+    toast('This browser has no share menu — the PDF was downloaded so you can email or upload it', 5000);
+  }
+
+  async function copyAppLink() {
+    const url = location.href.split('#')[0];
+    if (!/^https?:/.test(url)) return toast('Put the app on a website first, then you can share its link');
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('App link copied — anyone with it can use the app in their browser');
+    } catch (e) {
+      dialog({ title: 'Link to this app', fields: [{ name: 'u', label: 'Copy this link', value: url }], cancel: false });
+    }
+  }
+
+  // Installed app: open PDFs passed by the operating system ("Open with…")
+  if ('launchQueue' in window) {
+    window.launchQueue.setConsumer(async (params) => {
+      const h = params.files && params.files[0];
+      if (h) openFile(await h.getFile(), h);
+    });
   }
 
   function exportJSON() {
@@ -1889,7 +2449,7 @@
             const c = rot([r.x + r.w / 2, r.y + r.h / 2]);
             const box = [[c[0] - r.w / 2, c[1] - r.h / 2], [c[0] + r.w / 2, c[1] + r.h / 2]];
             a.points = a.type === 'callout' ? [rot(a.points[0]), ...box] : box;
-          } else a.points = a.points.map(rot);
+          } else mapGeom(a, rot);
         }
       } else if (kind === 'delete-page') {
         if (state.pages.length < 2) return toast("Can't delete the only page");
@@ -2045,24 +2605,31 @@
       ['V', 'Select'], ['H / hold Space', 'Pan'], ['P', 'Pen'], ['I', 'Highlighter'], ['L', 'Line'], ['A', 'Arrow'],
       ['R', 'Rectangle'], ['E', 'Ellipse'], ['C / Shift+C', 'Cloud / Cloud+'], ['N', 'Polyline'], ['G', 'Polygon'],
       ['T', 'Text box'], ['Q', 'Callout'], ['S', 'Stamp'], ['K', 'Calibrate'], ['M / Shift+M', 'Length / Polylength'],
-      ['Shift+A', 'Perimeter'], ['Shift+R', 'Area'], ['O', 'Count'], ['Enter / double-click', 'Finish polyline, area, count'],
+      ['Shift+A', 'Perimeter'], ['Shift+R / Shift+E', 'Area (polygon / rectangle)'], ['Shift+V', 'Volume'], ['D', 'Diameter'], ['U', 'Angle'], ['O', 'Count'], ['Enter / double-click', 'Finish polyline, area, count'],
       ['Esc', 'Cancel / deselect'], ['Delete', 'Delete selected'], ['Arrows (+Shift)', 'Nudge selected'],
-      ['Ctrl+Z / Ctrl+Y', 'Undo / Redo'], ['Ctrl+C / Ctrl+V / Ctrl+D', 'Copy / Paste / Duplicate'], ['Ctrl+S', 'Save PDF'],
+      ['Ctrl+Z / Ctrl+Y', 'Undo / Redo'], ['Ctrl+C / Ctrl+V / Ctrl+D', 'Copy / Paste / Duplicate'], ['Ctrl+S', 'Save'], ['Ctrl+Shift+S', 'Save As'],
       ['Ctrl+O', 'Open'], ['Ctrl + wheel, Ctrl +/-', 'Zoom'], ['Ctrl+0', 'Fit width'], ['PgUp / PgDn', 'Previous / next page'],
     ];
     dialog({ title: 'Keyboard shortcuts', cancel: false, html: `<table class="kbd-table">${rows.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table>` });
   }
 
   const ACTIONS = {
-    open: () => $('#file-input').click(),
+    open: pickAndOpen,
+    'save-as': () => saveAs(),
+    share: sharePdf,
+    'copy-link': copyAppLink,
     new: () => newBlank(),
     sample: () => sampleDrawing(),
-    save: () => savePdf(false),
+    save: () => save(),
     'save-flat': () => savePdf(true),
     undo, redo,
     'zoom-in': () => zoomBy(1.25),
     'zoom-out': () => zoomBy(0.8),
     'export-csv': exportCSV,
+    'export-excel': exportExcel,
+    'import-tools': () => $('#tools-input').click(),
+    'export-tools': () => (state.chest.length ? exportToolSets(state.chest, 'tool-chest') : toast('The Tool Chest is empty')),
+    'restore-tools': restoreDefaultSets,
     'export-json': exportJSON,
     'import-json': () => (state.doc ? $('#json-input').click() : toast('Open a PDF first')),
     'append-pdf': () => $('#append-input').click(),
@@ -2071,6 +2638,14 @@
     'rotate-ccw': () => pageOp('rotate-ccw'),
     'delete-page': () => pageOp('delete-page'),
     delete: deleteSelected,
+    'add-cutout': startCutout,
+    'clear-cutouts': () => {
+      const a = selected();
+      if (!a || !a.holes) return;
+      pushUndo();
+      delete a.holes;
+      changed([a.page]);
+    },
     duplicate: () => duplicateSelected(),
     'to-chest': () => saveToChest(true),
     'save-chest': () => saveToChest(false),
@@ -2108,6 +2683,8 @@
       return;
     }
     $$('.menu').forEach((m) => (m.hidden = true));
+    const rc = e.target.closest('[data-recent]');
+    if (rc) return openRecent(+rc.dataset.recent);
     if (b && ACTIONS[b.dataset.action]) ACTIONS[b.dataset.action]();
     const tb = e.target.closest('[data-tool], [data-tool-btn]');
     if (tb) setTool(tb.dataset.tool || tb.dataset.toolBtn);
@@ -2119,6 +2696,10 @@
   });
   $('#append-input').addEventListener('change', (e) => {
     if (e.target.files[0]) appendPdf(e.target.files[0]);
+    e.target.value = '';
+  });
+  $('#tools-input').addEventListener('change', (e) => {
+    if (e.target.files[0]) importToolSets(e.target.files[0]);
     e.target.value = '';
   });
   $('#json-input').addEventListener('change', (e) => {
@@ -2137,11 +2718,16 @@
     hint.classList.add('dragging');
   });
   viewer.addEventListener('dragleave', () => hint.classList.remove('dragging'));
-  viewer.addEventListener('drop', (e) => {
+  viewer.addEventListener('drop', async (e) => {
     e.preventDefault();
     hint.classList.remove('dragging');
-    const f = [...e.dataTransfer.files].find((x) => /\.pdf$/i.test(x.name) || x.type === 'application/pdf');
-    if (f) openFile(f);
+    const files = [...e.dataTransfer.files];
+    const k = files.findIndex((x) => /\.pdf$/i.test(x.name) || x.type === 'application/pdf');
+    if (k < 0) return;
+    const items = [...e.dataTransfer.items].filter((i) => i.kind === 'file');
+    const hp = items[k] && items[k].getAsFileSystemHandle ? items[k].getAsFileSystemHandle().catch(() => null) : null;
+    const handle = hp ? await hp : null;
+    openFile(files[k], handle && handle.kind === 'file' ? handle : null);
   });
 
   window.addEventListener('resize', () => {
@@ -2159,14 +2745,15 @@
     v: 'select', h: 'pan', p: 'pen', i: 'highlight', l: 'line', a: 'arrow', r: 'rect', e: 'ellipse', c: 'cloud',
     n: 'polyline', g: 'polygon', t: 'text', q: 'callout', s: 'stamp', k: 'calibrate', m: 'length', o: 'count',
     'shift+c': 'polycloud', 'shift+m': 'polylength', 'shift+a': 'perimeter', 'shift+r': 'area',
+    'shift+e': 'arearect', 'shift+v': 'volume', d: 'diameter', u: 'angle',
   };
 
   document.addEventListener('keydown', (e) => {
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || $('#dlg').open;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
-    if (mod && key === 'o') { e.preventDefault(); return ACTIONS.open(); }
-    if (mod && key === 's') { e.preventDefault(); return savePdf(); }
+    if (mod && key === 'o') { e.preventDefault(); return pickAndOpen(); }
+    if (mod && key === 's') { e.preventDefault(); return e.shiftKey ? saveAs() : save(); }
     if (inField) return;
     if (mod) {
       if (key === 'z' && !e.shiftKey) { e.preventDefault(); return undo(); }
@@ -2179,7 +2766,7 @@
         const off = b.page === state.current ? 16 : 0;
         b.id = uid();
         b.page = state.current;
-        b.points = b.points.map((p) => [p[0] + off, p[1] + off]);
+        mapGeom(b, (p) => [p[0] + off, p[1] + off]);
         b.created = new Date().toISOString();
         commit(b);
         if (state.tool !== 'select') setTool('select');
@@ -2239,9 +2826,33 @@
   if (theme) document.documentElement.dataset.theme = theme;
   PE.icons.hydrate();
   renderChest();
+  renderRecent();
   refreshAll();
+  updateTitle();
   setTool('select');
 
+  // Installable app + offline support (only when served from a website, not file:// or the desktop shell)
+  let installPrompt = null;
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline support unavailable', e));
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    $('#install-btn').hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    $('#install-btn').hidden = true;
+    toast('Installed — find Ish PDF Markup in your apps');
+  });
+  ACTIONS.install = async () => {
+    if (!installPrompt) return toast('Use your browser menu → "Install app" (Chrome or Edge)');
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+    $('#install-btn').hidden = true;
+  };
+
   // expose for debugging / automation
-  PE.app = { state, openBytes, sampleDrawing, savePdf, setTool, setZoom, exportCSV };
+  PE.app = { state, openBytes, openFile, save, saveAs, savePdf, sampleDrawing, setTool, setZoom, exportCSV, exportExcel, activatePreset, select };
 })();
