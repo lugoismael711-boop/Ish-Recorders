@@ -1,5 +1,8 @@
 # Ish Recorders
 
+> Also in this repo: **[Ish PDF Markup](pdf-editor/)**, a Bluebeam-style PDF markup and
+> measurement app. See [`pdf-editor/README.md`](pdf-editor/README.md).
+
 A browser-based voice **recorder + live transcriber**. Everything runs client-side — no server, no API keys, no uploads. Your audio and transcripts never leave your machine.
 
 ## Features
