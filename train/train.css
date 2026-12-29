@@ -307,6 +307,8 @@ div.go { cursor: default; }
 .stand { font-size: 0.95rem; }
 .stand:empty { display: none; }
 .ends .end .chips { margin: 6px 0; }
+.chips.cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); }
+.chips.cars button { padding: 9px 0; }
 
 .pill {
   display: inline-block;

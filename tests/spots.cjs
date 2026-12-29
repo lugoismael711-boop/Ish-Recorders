@@ -13,30 +13,36 @@ const rides=()=>[walk(720),ride("D","#eb6800",MTA,"SUBWAY","Coney Island-Stillwe
   const p=await c.newPage();p.setDefaultTimeout(20000);p.on("pageerror",e=>errs.push(e.message));
   await p.route(/^https:/,r=>{const q=r.request();if(!q.url().includes("computeRoutes"))return r.abort();const d=q.postDataJSON();r.fulfill({json:{routes:d.travelMode==="TRANSIT"?[{legs:[{startLocation:s167,steps:rides()}]}]:[]}});});
   await p.goto(url,{waitUntil:"domcontentloaded"}); await p.waitForFunction(()=>/^Updated/.test(document.querySelector("#status").textContent)); await p.waitForSelector("#best .ends .live, #best .ends .timetable"); await p.waitForTimeout(900);
-  const ends=p.locator("#best .ends"), stands=()=>p.$$eval("#best .ends",l=>l.map(x=>x.querySelector(".stand").innerText)), wide=()=>p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+  const ends=p.locator("#best .ends"), stands=()=>p.$$eval("#best .ends",l=>l.map(x=>x.querySelector(".stand").innerText.replace(/\n+/g," | "))), wide=()=>p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
   assert.deepEqual(await stands(),["","","",""]); assert.equal(await p.locator("#best .ends .link",{hasText:"Save where to stand"}).count(),4); assert.equal(await p.locator("#best .steps .chips").count(),0);
-  const off=(i)=>ends.nth(i).locator(".end").nth(1);
-  const asks=[]; for(let i=0;i<4;i++){await off(i).locator(".link").click(); assert.equal(await p.locator("#best .steps .chips").count(),1,"one at a time"); asks.push(await off(i).locator(".sub").nth(1).innerText());}
-  console.log(W,asks.join(" / ")); assert.deepEqual(asks.map(x=>x.replace("Which part of the train was closest to ","")),["the A?","the PATH?","the light rail?","your exit?"]);
-  assert.equal(await wide(),0); await p.locator("#best").screenshot({path:`${S}/spots-open-${W}.png`});
-  const pick=async(i,name)=>{if(!(await off(i).locator(".chips").count()))await off(i).locator(".link").click(); await off(i).locator(".chips button",{hasText:name}).click();};
-  await pick(3,"Back"); await pick(0,"Front"); await pick(1,"Middle"); await pick(2,"Back");
-  const want=["Stand toward the front for the A","Stand in the middle for the PATH","Stand toward the back for the light rail","Stand toward the back for your exit"];
-  assert.deepEqual(await stands(),want); assert.equal(await p.locator("#best .steps .chips").count(),0); assert.equal(await off(0).locator(".link").innerText(),"Best spot: front"); assert.equal(await wide(),0); await p.locator("#best").screenshot({path:`${S}/spots-${W}.png`});
+  const off=(i)=>ends.nth(i).locator(".end").nth(1), openAt=async(i)=>{if(await off(i).locator(".link").first().getAttribute("aria-expanded")!=="true")await off(i).locator(".link").first().click();}, rows=(i)=>off(i).locator(".chips").evaluateAll(l=>l.map(x=>[...x.children].map(b=>b.textContent+(b.getAttribute("aria-pressed")==="true"?"*":"")).join(" ")));
+  const numbers=(n)=>Array.from({length:n},(_,i)=>i+1).join(" "), seen=[];
+  for(let i=0;i<4;i++){await openAt(i); assert.equal(await p.locator('#best .ends .link[aria-expanded="true"]').count(),1,"one at a time"); seen.push(await rows(i));}
+  console.log(W,JSON.stringify(seen)); assert.deepEqual(seen,[["8 long cars* 10 cars",numbers(8)],[numbers(10)],["8 cars* 9 cars",numbers(8)],["Front Middle Back"]]);
+  const tap=async(i,name,row)=>{await openAt(i); await off(i).locator(".chips").nth(row).getByRole("button",{name,exact:true}).click();};
+  // every button is big enough to tap
+  await openAt(1); const small=await off(1).locator(".chips button").evaluateAll(l=>l.map(b=>b.getBoundingClientRect()).filter(r=>r.width<38||r.height<34).length); assert.equal(small,0,"small buttons"); assert.equal(await wide(),0);
+  await tap(3,"Back",0); await tap(0,"5",1); await tap(1,"3",0); await tap(1,"Back",1); assert.deepEqual(await rows(1),[numbers(10).replace("3","3*"),"Front Middle Back*"]);
+  await p.locator("#best").screenshot({path:`${S}/spots-open-${W}.png`}); assert.equal(await wide(),0);
+  await tap(2,"9 cars",0); assert.deepEqual(await rows(2),["8 cars 9 cars*",numbers(9)]); await tap(2,"9",1); await off(2).locator(".link",{hasText:"Done"}).click();
+  const want=["Board car 5 of 8 for the A | About 340 ft, or 135 steps, from the front of the train. If it has 10 cars, that's car 6.","Board car 3 of 10 by its back door for the PATH | About 170 ft, or 70 steps, from the front of the train.","Board car 9 of 9 for the light rail | About 430 ft, or 175 steps, from the front of the train.","Stand toward the back for your exit"];
+  assert.deepEqual(await stands(),want); assert.equal(await p.locator("#best .steps .chips").count(),0); assert.equal(await off(0).locator(".link").innerText(),"Best spot: car 5"); assert.equal(await wide(),0); await p.locator("#best").screenshot({path:`${S}/spots-${W}.png`});
   // still there after the app is opened again, and when the steps are redrawn
   const again=async()=>{await p.reload({waitUntil:"domcontentloaded"}); await p.waitForFunction(()=>/^Updated/.test(document.querySelector("#status").textContent)); await p.waitForSelector("#best .ends");};
   await again(); assert.deepEqual(await stands(),want);
-  await off(1).locator(".link").click(); await p.locator("#others button").first().click().catch(()=>{}); 
   // the same train from an earlier stop, the 3 for the 2, the other way, and another place to get off for
   const R=(n,from,fl,to,tl,v="SUBWAY",a=MTA)=>ride(n,"#333",a,v,"x",from,fl,to,tl,0,9,3).transitDetails;
   const ford=L(40.861296,-73.897749), t96=L(40.793919,-73.972323), t72=L(40.778453,-73.98197), pen=L(40.750373,-73.991057);
   const see=await p.evaluate(([d1,a1,d2,a3,up,bus,two,three,oneNext])=>{const f=window.trainSpots.spotsFor, home={home:true}, on=(...x)=>{const s=f(...x);return s&&s.on.textContent;};
-    const first=f(two,{t:oneNext},home); const box=first.after; box.querySelector("button").click(); [...box.querySelectorAll(".chips button")].find(b=>b.textContent==="Back").click();
-    return {earlier:on(d1,{t:a1},home), other:on(d2,{t:a1},home), dToC:on(d1,{t:a3},home), back:on(up,{t:a1},home), bus, three:on(three,{t:oneNext},home), end:on(d1,null,home), place:on(d1,null,{address:"Site 9"}), isBus:f(bus,null,home), toBus:f(d1,{t:bus},home).after.querySelector("button")&&(()=>{const x=f(d1,{t:bus},home).after;x.querySelector("button").click();const s=x.querySelector(".sub").textContent;x.querySelector("button").click();return s;})()};},
+    const {after:box}=f(two,{t:oneNext},home); box.querySelector("button").click(); [...box.querySelectorAll(".chips button")].find(b=>b.textContent==="6").click();
+    const kinds=(t)=>{const {after}=f(t,{t:oneNext},home);after.querySelector("button").click();const n=[...after.querySelectorAll(".chips button")].map(b=>b.textContent).join(" ");after.querySelector("button").click();return n;};
+    return {earlier:on(d1,{t:a1},home), other:on(d2,{t:a1},home), dToC:on(d1,{t:a3},home), back:on(up,{t:a1},home), bus, three:on(three,{t:oneNext},home), end:on(d1,null,home), place:on(d1,null,{address:"Site 9"}), isBus:f(bus,null,home),seven:kinds({...two,transitLine:{...two.transitLine,nameShort:"7X"}}),c:kinds(a3),shuttle:kinds({...two,transitLine:{...two.transitLine,nameShort:"S"}}),newark:kinds({...two,headsign:"Newark",transitLine:{nameShort:"NWK-WTC",agencies:[{name:"PATH"}],vehicle:{type:"SUBWAY"}}}), toBus:f(d1,{t:bus},home).after.querySelector("button")&&(()=>{const x=f(d1,{t:bus},home).after;x.querySelector("button").click();const s=x.querySelector(".sub").textContent;x.querySelector("button").click();return s;})()};},
     [R("D","Fordham Rd",ford,"125 St",s125),R("A","125 St",s125,"Chambers St",cham),R("B","167 St",s167,"125 St",s125),R("C","125 St",s125,"Chambers St",cham),R("D","59 St",L(40.768296,-73.981736),"125 St",s125),R("Bx35","167 St",s167,"x",s125,"BUS"),R("2","Chambers St",cham,"96 St",t96),R("3","72 St",t72,"96 St",t96),R("1","96 St",t96,"103 St",L(40.799446,-73.968379))]);
   delete see.bus; console.log(W,JSON.stringify(see));
-  assert.deepEqual(see,{earlier:want[0],other:"",dToC:"",back:"",three:"Stand toward the back for the 1",end:"",place:"",isBus:null,toBus:"Which part of the train was closest to the Bx35 bus?"});
-  // tapping the same one takes it away
-  await again(); await off(0).locator(".link").click(); assert.equal(await off(0).locator('.chips [aria-pressed="true"]').innerText(),"Front"); await off(0).locator(".chips button",{hasText:"Front"}).click(); assert.equal((await stands())[0],""); await again(); assert.deepEqual(await stands(),["",...want.slice(1)]);
+  assert.deepEqual(see,{earlier:want[0].replace(" | ",""),other:"",dToC:"",back:"",three:"Board car 6 of 10 for the 1About 280 ft, or 110 steps, from the front of the train.",end:"",place:"",isBus:null,seven:numbers(11),c:"8 cars 10 cars "+numbers(8),shuttle:"Front Middle Back",newark:"9 cars 8 cars "+numbers(9),toBus:"How many cars did it have?"});
+  // tapping the same door, then the same car, takes them away
+  await again(); await openAt(1); assert.deepEqual(await rows(1),[numbers(10).replace("3","3*"),"Front Middle Back*"]); await tap(1,"Back",1); assert(/^Board car 3 of 10 for the PATH/.test((await stands())[1])); await tap(1,"3",0); assert.equal((await stands())[1],""); await again(); assert.equal((await stands())[1],""); assert.equal((await stands())[0],want[0]);
+  // one saved as front, middle or back still shows until a car is picked
+  await p.evaluate(()=>localStorage.setItem("trainhome.platforms",JSON.stringify(JSON.parse(localStorage.getItem("trainhome.platforms")).map(({car,cars,feet,door,...s})=>({...s,part:"front"}))))); await again(); assert.equal((await stands())[0],"Stand toward the front for the A"); assert.equal(await off(0).locator(".link").innerText(),"Best spot: front"); await tap(0,"10 cars",0); await tap(0,"1",1); assert.equal((await stands())[0],"Board car 1 of 10 for the A | About 30 ft, or 10 steps, from the front of the train.");
   assert.deepEqual(errs,[]); console.log(W,"ALL OK"); process.exit(0);
 })().catch(e=>{console.log(W,"FAILED",e.stack.slice(0,900));process.exit(1);});
