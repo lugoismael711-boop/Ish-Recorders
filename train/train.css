@@ -304,6 +304,9 @@ div.go { cursor: default; }
 .ends .end b { color: var(--text); }
 .ends .station-name { font-size: 1.1rem; font-weight: 700; color: var(--text); }
 .ends .station-name[aria-expanded="true"] { color: var(--accent); }
+.stand { font-size: 0.95rem; }
+.stand:empty { display: none; }
+.ends .end .chips { margin: 6px 0; }
 
 .pill {
   display: inline-block;

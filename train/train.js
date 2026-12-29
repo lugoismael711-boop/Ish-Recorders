@@ -1230,14 +1230,16 @@
       const stops = [t.stopCount && `${t.stopCount} stop${t.stopCount === 1 ? "" : "s"}`, fmtSpan(last - Date.parse(sd.departureTime))].filter(Boolean).join(" · ");
       const named = isLongRide(t) && ((t.transitLine || {}).name || (t.transitLine || {}).nameShort);
       const title = [named !== company(t).name && named, t.headsign && `toward ${t.headsign}`].filter(Boolean).join(" ");
-      const endOf = (which, stop, time) => {
+      const spots = window.trainSpots.spotsFor(t, trip.parts.slice(trip.parts.indexOf(p) + 1).find((n) => n.type !== "walk"), goal);
+      const endOf = (which, stop, time, spot) => {
         const choices = el("div");
         return el("div", { className: "end" },
           el("div", { className: "sub" }, el("b", { textContent: `Get ${which}` }), ` ${time}`),
           stop && stop.name ? stationButton(stop.name, choices, `${which}|${sd.departureTime}|${stop.name}`) : null,
-          choices);
+          choices,
+          spot);
       };
-      const ends = el("div", { className: "ends" }, endOf("on", sd.departureStop, day + dep), el("div", {}, times, el("div", { className: "sub", textContent: stops })), endOf("off", sd.arrivalStop, arr));
+      const ends = el("div", { className: "ends" }, endOf("on", sd.departureStop, day + dep, spots && spots.on), el("div", {}, times, el("div", { className: "sub", textContent: stops })), endOf("off", sd.arrivalStop, arr, spots && spots.after));
       if ((t.transitLine || {}).color) ends.style.setProperty("--line", t.transitLine.color);
       steps.append(el("li", {},
         el("span", { className: "icon", textContent: vehicleIcon(t) }),
