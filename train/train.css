@@ -292,6 +292,7 @@ div.go { cursor: default; }
 .backup .pill { flex: none; padding: 0.15em 0.45em; font-size: 0.75em; white-space: nowrap; }
 .steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
 .steps li > div { min-width: 0; overflow-wrap: anywhere; }
+.steps li > div:has(> .ends) { flex: 1; }
 .steps li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }
 .steps .icon { width: 1.6em; text-align: center; flex: none; }
 .steps .sub { color: var(--text-dim); font-size: 0.88rem; }
@@ -307,8 +308,27 @@ div.go { cursor: default; }
 .stand { font-size: 0.95rem; }
 .stand:empty { display: none; }
 .ends .end .chips { margin: 6px 0; }
-.chips.cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); }
-.chips.cars button { padding: 9px 0; }
+/* The train to pick a car from: it heads left, with the nose on its first car */
+.picker { display: grid; gap: 8px; margin: 8px 0 4px calc(-1.6em - 10px); }
+.picker .link { justify-self: start; }
+.ends-of { display: flex; justify-content: space-between; margin-top: -4px; }
+.train { --body: #39415a; display: flex; gap: 3px; }
+.train > * { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 0; border: 0; border-radius: 4px; background: var(--body); color: #fff; font: inherit; font-weight: 700; }
+.train > .picked { --body: var(--accent); }
+.train.cars > :first-child, .train.parts > :first-child { border-radius: 20px 4px 4px 8px; }
+.train.cars > :last-child, .train.parts > :last-child { border-radius: 4px 8px 8px 4px; }
+.train button { position: relative; height: 62px; padding-top: 22px; cursor: pointer; }
+.train button::before { content: ""; position: absolute; inset: 9px 5px auto; height: 13px; border-radius: 3px; background: #c9dcff; } /* windows */
+.train.cars > :first-child::before { left: 9px; border-radius: 9px 3px 3px 3px; }
+.train.cars button::after, .train.parts button::after { content: ""; position: absolute; inset: auto 5px -4px; height: 6px; background: radial-gradient(circle at 3px 3px, #8a93ab 3px, transparent 3.5px) left / 6px 6px no-repeat, radial-gradient(circle at 3px 3px, #8a93ab 3px, transparent 3.5px) right / 6px 6px no-repeat; } /* wheels */
+.train.doors { gap: 14px; padding: 10px 14px 0; border-radius: 8px 8px 4px 4px; background: #39415a; }
+.train.doors.first { padding-left: 34px; border-radius: 34px 8px 4px 8px; }
+.train.doors button { height: 66px; padding-top: 30px; border-radius: 4px 4px 0 0; background: linear-gradient(#1b2030, #1b2030) top / 2px 30px no-repeat, #59637f; }
+.train.doors .picked { background-color: var(--accent); }
+.train.doors button::before { inset: 8px 6px auto; height: 18px; background: linear-gradient(90deg, #c9dcff calc(50% - 5px), transparent 0 calc(50% + 5px), #c9dcff 0); }
+.train.small { gap: 2px; max-width: 260px; margin: 6px 0 4px; }
+.train.small > * { height: 12px; border-radius: 2px; }
+.train.small > :first-child { border-radius: 8px 2px 2px 4px; }
 
 .pill {
   display: inline-block;

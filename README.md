@@ -60,7 +60,7 @@ from where you are right now, by train, bus, car or on foot.
 - **Walking** is offered with street directions when it's within about two miles, and comes first when it's quick.
 - **Without service** the app still opens and shows the last route. `saved.js` keeps the last one to each of five places
   for a week, in the browser only; `sw.js` keeps the app itself.
-- **Where to stand**: under Get off, save which car (and door) was closest to the exit or transfer. `spots.js` shows it under
+- **Where to stand**: under Get off, tap the car (and door) that was closest to the exit or transfer. `spots.js` shows it under
   Get on for the same ride from then on. It's kept in the browser only. Train sizes are listed at the top of that file.
 - `node build.js` writes the station, bus stop, street and store lists from public data (they aren't committed).
   `highways.json` is made by hand with `node tools/highways.js` when highways change.

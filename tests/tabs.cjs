@@ -13,6 +13,7 @@ const rides=()=>[walk(720),ride("D","#eb6800",MTA,"SUBWAY","Coney Island-Stillwe
   const p=await c.newPage();p.setDefaultTimeout(20000);p.on("pageerror",e=>errs.push(e.message));
   await p.route(/^https:/,r=>{const q=r.request();if(!q.url().includes("computeRoutes"))return r.abort();const d=q.postDataJSON();r.fulfill({json:{routes:d.travelMode==="TRANSIT"?[{legs:[{startLocation:s167,steps:rides()}]}]:[]}});});
   await p.goto(url,{waitUntil:"domcontentloaded"}); await p.waitForFunction(()=>/^Updated/.test(document.querySelector("#status").textContent)); await p.waitForSelector("#best .ends .live, #best .ends .timetable"); await p.waitForTimeout(900);
-  const ids=await p.$$eval("button[id$=Tab]",l=>l.map(x=>x.id)); for(const id of [...ids,"byCar","byTrain"]){await p.locator("#"+id).scrollIntoViewIfNeeded().catch(()=>{}); if(!(await p.isVisible("#"+id))){console.log(W,id,"not shown here");continue;} await p.click("#"+id); await p.waitForTimeout(1500); assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,id); console.log(W,id,"ok");}
+  const ids=await p.$$eval(".tabs button[id$=Tab]",l=>l.map(x=>x.id)); assert.equal(ids.length,4);
+  for(const id of [...ids,"homeTab","byCar","byTrain"]){await p.click("#"+id,{timeout:3000}); await p.waitForTimeout(1200); assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,id); console.log(W,id,"ok");}
   assert.deepEqual(errs,[]); console.log(W,"ALL OK"); process.exit(0);
 })().catch(e=>{console.log(W,"FAILED",e.stack.slice(0,900));process.exit(1);});

@@ -3,12 +3,13 @@ window.trainSpots = (() => {
   "use strict";
 
   const STORE = "trainhome.platforms"; // "spots" is where home is
-  const PARTS = [["front", "Front"], ["middle", "Middle"], ["back", "Back"]];
-  const PART_OF_CAR = { front: 1 / 6, back: 5 / 6 }; // how far along it that door is
+  const PARTS = ["front", "middle", "back"];
+  const ORDER = ["", "1st", "2nd", "3rd", "4th"];
   const STEP_FEET = 2.5;
   // How many cars a line's trains have, and their length in feet. Where there are two kinds, the usual one comes first.
   // From the MTA's records of the cars each line ran in 2026: data.ny.gov/d/bx99-sb4y
   const LONG = [8, 75];
+  const doorsOf = (feet) => (feet < 60 ? 3 : 4); // on each side of a car
   const TRAINS = [["1 2 3 4 5 6", [10, 51]], ["7", [11, 51]], ["A E F R", [10, 60]], ["B D N Q W", LONG, [10, 60]], ["C", [8, 60], [10, 60]], ["J Z L M", [8, 60]]];
   const SAME_TRACKS = ["2 3", "4 5", "J Z"]; // these always share a platform
   const SAME_STATION_METERS = 200;
@@ -55,14 +56,30 @@ window.trainSpots = (() => {
   const isSame = (spot, ride) => spot.line === ride.line && spot.to === ride.to && metersBetween(spot.off, ride.off) < SAME_STATION_METERS
     && Math.abs(((headingOf(spot) - headingOf(ride) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) < SAME_WAY;
 
-  // What the saved spot says: { part } of the train, or { car, cars, feet, door }, where feet is a car's length.
+  // A drawing of a train, or of one of its cars, heading left. labels: what's on each piece, picked: the number of one, onPick: what tapping one does.
+  function drawing(kind, labels, picked, onPick) {
+    const pieces = labels.map(([text, name], i) => {
+      const piece = el(onPick ? "button" : "span", { className: i + 1 === picked ? "picked" : "", textContent: text });
+      if (onPick) {
+        Object.assign(piece, { type: "button", ariaPressed: String(i + 1 === picked), ariaLabel: name });
+        piece.addEventListener("click", () => onPick(i + 1));
+      }
+      return piece;
+    });
+    return el("div", { className: `train ${kind}` }, ...pieces);
+  }
+  const carsOf = (cars) => Array.from({ length: cars }, (_, i) => [String(i + 1), `Car ${i + 1}`]);
+  const small = (cars, picked) => drawing("small", Array(cars).fill([""]), picked);
+
+  // What the saved spot says: { part } of the train, or { car, cars, feet, door }, where feet is a car's length and doors count from the front.
   function describe({ part, car, cars, feet, door }, kinds, text) {
-    if (part) return [part === "middle" ? "Stand in the " : "Stand toward the ", el("b", { textContent: part }), ` for ${text}`];
-    const along = (car - 1 + (PART_OF_CAR[door] || 1 / 2)) * feet;
+    if (part) return [part === "middle" ? "Stand in the " : "Stand toward the ", el("b", { textContent: part }), ` for ${text}`, small(PARTS.length, PARTS.indexOf(part) + 1)];
+    const along = (car - 1 + (door ? (door - 1 / 2) / doorsOf(feet) : 1 / 2)) * feet;
     const other = kinds.find(([n, size]) => size !== feet && n * size === cars * feet); // as long, so it stops at the same place
     const otherCar = other && Math.ceil(along / other[1]);
     return [
-      "Board ", el("b", { textContent: `car ${car} of ${cars}` }), door ? ` by its ${door} door` : "", ` for ${text}`,
+      "Board ", el("b", { textContent: `car ${car} of ${cars}` }), door ? ", " : "", door ? el("b", { textContent: `${ORDER[door]} door` }) : "", `${door ? "," : ""} for ${text}`,
+      small(cars, car),
       el("div", { className: "sub", textContent: `About ${Math.round(along / 10) * 10} ft, or ${Math.round(along / STEP_FEET / 5) * 5} steps, from the front of the train.${other && otherCar !== car ? ` If it has ${other[0]} cars, that's car ${otherCar}.` : ""}` }),
     ];
   }
@@ -88,12 +105,6 @@ window.trainSpots = (() => {
       if (before.draw) before.draw();
       draw();
     };
-    const show = (...nodes) => after.replaceChildren(...nodes.filter(Boolean));
-    const choices = (list, isPicked, onPick) => list.map(([value, label]) => {
-      const pick = el("button", { type: "button", ariaPressed: String(isPicked(value)), textContent: label });
-      pick.addEventListener("click", () => onPick(value));
-      return pick;
-    });
     const draw = () => {
       const isOpen = asking.key === key;
       if (isOpen) asking.draw = draw;
@@ -103,34 +114,39 @@ window.trainSpots = (() => {
       on.replaceChildren(...(isSet ? describe(spot, kinds, text) : []));
       const button = el("button", { type: "button", className: "link", ariaExpanded: String(isOpen), textContent: isSet ? `Best spot: ${part || `car ${car}`}` : "Save where to stand" });
       button.addEventListener("click", () => ask({ key: isOpen ? "" : key }));
-      if (!isOpen) return after.replaceChildren(button);
-      const keep = (changed) => {
-        save(ride, changed);
-        draw();
-      };
-      if (!kinds.length) {
-        return after.replaceChildren(button,
-          el("div", { className: "sub", textContent: `Which part of the train was closest to ${text}?` }),
-          el("div", { className: "chips" }, ...choices(PARTS, (value) => value === part, (value) => { save(ride, value !== part && { part: value }); ask({ key: "" }); })),
-          el("p", { className: "hint", textContent: `Front is the end the train is heading toward.${part ? " Tap the same one again to remove it." : ""}` }));
-      }
-      const saved = kinds.findIndex(([n, size]) => n === spot.cars && size === spot.feet);
-      const kind = asking.kind ?? Math.max(0, saved);
-      const [cars, feet] = kinds[kind];
-      const picked = saved === kind ? car : 0;
+      after.replaceChildren(button, ...(isOpen ? [picker(spot)] : []));
+    };
+    const keep = (spot) => {
+      save(ride, spot);
+      draw();
+    };
+    const line = (textContent) => el("div", { className: "sub", textContent });
+    function picker({ part, car, cars, feet, door }) {
       const done = el("button", { type: "button", className: "link", textContent: "Done" });
       done.addEventListener("click", () => ask({ key: "" }));
-      return show(button,
-        kinds.length > 1 ? el("div", { className: "sub", textContent: "How many cars did it have?" }) : null,
-        kinds.length > 1 ? el("div", { className: "chips" }, ...choices(kinds.map(([n, size], i) => [i, `${n}${size === LONG[1] ? " long" : ""} cars`]), (i) => i === kind, (i) => { asking.kind = i; draw(); })) : null,
-        el("div", { className: "sub", textContent: `Which car was closest to ${text}? Car 1 is at the front.` }),
-        el("div", { className: "chips cars" }, ...choices(Array.from({ length: cars }, (_, i) => [i + 1, String(i + 1)]), (n) => n === picked, (n) => keep(n !== picked && { car: n, cars, feet }))),
-        ...(picked ? [
-          el("div", { className: "sub", textContent: "Which door of that car? Skip this if you're not sure." }),
-          el("div", { className: "chips" }, ...choices(PARTS, (value) => value === door, (value) => keep({ car, cars, feet, ...(value !== door && { door: value }) }))),
-        ] : []),
+      if (!kinds.length) {
+        const now = PARTS.indexOf(part) + 1;
+        return el("div", { className: "picker" }, line(`Tap the part of the train closest to ${text}.`),
+          drawing("parts", PARTS.map((p) => [p[0].toUpperCase() + p.slice(1), `The ${p}`]), now, (n) => keep(n !== now && { part: PARTS[n - 1] })), done);
+      }
+      const saved = kinds.findIndex(([n, size]) => n === cars && size === feet);
+      const kind = asking.kind ?? Math.max(0, saved);
+      const [count, size] = kinds[kind];
+      const now = saved === kind ? car : 0;
+      const sizes = kinds.map(([n, length], i) => {
+        const pick = el("button", { type: "button", ariaPressed: String(i === kind), textContent: `${n}${length === LONG[1] ? " long" : ""} cars` });
+        pick.addEventListener("click", () => { asking.kind = i; draw(); });
+        return pick;
+      });
+      return el("div", { className: "picker" },
+        sizes.length > 1 ? el("div", { className: "chips" }, ...sizes) : null,
+        line(`Tap the car closest to ${text}.`),
+        drawing("cars", carsOf(count), now, (n) => keep(n !== now && { car: n, cars: count, feet: size })),
+        el("div", { className: "sub ends-of" }, el("span", { textContent: "◀ Front" }), el("span", { textContent: "Back" })),
+        now ? line(`Car ${now}: tap the closest door, or skip this.`) : null,
+        now ? drawing(now === 1 ? "doors first" : "doors", ORDER.slice(1, doorsOf(size) + 1).map((nth) => [nth, `${nth} door`]), door, (n) => keep({ car, cars, feet, ...(n !== door && { door: n }) })) : null,
         done);
-    };
+    }
     draw();
     return { on, after };
   }
