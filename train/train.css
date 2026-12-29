@@ -24,12 +24,14 @@ html, body {
 
 [hidden] { display: none !important; }
 
-.topbar { max-width: 640px; margin: 0 auto; padding: 28px 16px 8px; text-align: center; }
-.topbar h1 { margin: 0; font-size: 1.8rem; }
-.tagline { color: var(--text-dim); margin: 6px 0 0; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; max-width: 640px; margin: 0 auto; padding: 12px 16px 0; text-align: center; }
+.topbar:has(.btn[hidden]) { justify-content: center; }
+.topbar h1 { margin: 0; font-size: clamp(1.1rem, 5.6vw, 1.35rem); white-space: nowrap; }
+.topbar .btn { padding: 8px 12px; font-size: 0.88rem; white-space: nowrap; }
+.tagline { flex-basis: 100%; color: var(--text-dim); margin: 6px 0 0; }
 
-main { max-width: 640px; margin: 0 auto; padding: 12px 16px 40px; display: grid; gap: 16px; }
-#results { display: grid; gap: 16px; }
+main { max-width: 640px; margin: 0 auto; padding: 12px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+#results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 
 .card {
   background: var(--surface);
@@ -42,7 +44,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 16px 40px; display: grid;
 
 form { display: grid; gap: 12px; }
 label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--text-dim); }
-input[type="text"], input[type="password"] {
+input[type="text"], input[type="password"], input[type="datetime-local"], select {
   width: 100%;
   padding: 11px 12px;
   border-radius: 10px;
@@ -50,11 +52,13 @@ input[type="text"], input[type="password"] {
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
+  font-size: 16px; /* iOS zooms the page when focusing anything smaller */
 }
 input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .check { display: flex; align-items: center; gap: 8px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .hint { color: var(--text-dim); font-size: 0.82rem; margin: 0; line-height: 1.45; }
+.hint.note { margin: 0 0 12px; }
 .hint a, .link { color: var(--accent); }
 
 .btn {
@@ -75,17 +79,231 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .btn-big { padding: 15px; font-size: 1.1rem; }
 .link { background: none; border: 0; padding: 0; font: inherit; font-size: 0.85rem; cursor: pointer; text-decoration: underline; }
 
-.status { margin: 12px 0 0; color: var(--text-dim); min-height: 1.2em; }
+.status { margin: 8px 0 0; color: var(--text-dim); font-size: 0.88rem; min-height: 1.2em; }
 .status.error { color: var(--err); }
+
+/* Tabs and places to go */
+.tabs { display: grid; grid-template-columns: repeat(4, auto); gap: 2px; margin: 0 0 16px; padding: 4px; border-radius: 10px; background: var(--surface-2); }
+.tabs button { border: 0; border-radius: 8px; padding: 9px 4px; font: inherit; font-size: clamp(0.72rem, 3.55vw, 0.92rem); font-weight: 600; white-space: nowrap; background: none; color: var(--text-dim); cursor: pointer; }
+.tabs.two { grid-template-columns: 1fr 1fr; margin: 0; }
+.tabs [aria-selected="true"], .tabs [aria-pressed="true"] { background: var(--accent); color: #fff; }
+.search { grid-template-columns: minmax(0, 1fr); }
+.search .pane { grid-template-columns: minmax(0, 1fr); } /* long names and addresses stay inside */
+
+/* The trip on screen, and how it's worked out: from where, when, by what */
+#sides { flex-wrap: nowrap; margin: 0; }
+#sides button { min-width: 0; flex: 0 1 auto; }
+#toHome { flex: none; }
+.goal { flex-wrap: nowrap; }
+.goal strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.goal .link { flex: none; }
+#options > summary { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; color: var(--text-dim); font-size: clamp(0.78rem, 3.6vw, 0.88rem); list-style: none; cursor: pointer; }
+#options > summary::-webkit-details-marker { display: none; }
+#optionsNow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#options .link { flex: none; }
+#options[open] > .pane { padding: 12px 0; }
+.how { position: relative; }
+.how:has(.switch:not([hidden])) > #options > summary { padding-right: 104px; }
+.how .switch { position: absolute; top: -2px; right: 0; }
+.switch { display: flex; padding: 3px; border-radius: 999px; background: var(--surface-2); }
+.switch button { border: 0; border-radius: 999px; padding: 4px 9px; font: inherit; font-size: 0.8rem; font-weight: 600; background: none; color: var(--text-dim); cursor: pointer; }
+.switch [aria-pressed="true"] { background: var(--accent); color: #fff; }
+.one-line { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.one-line select { flex: 1; min-width: 0; }
+.pane { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.destinations { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.destinations:empty { display: none; }
+.destinations li { display: flex; align-items: center; gap: 12px; padding-right: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.destinations li.chosen { border-color: var(--accent); }
+.destinations .go { flex: 1; min-width: 0; padding: 11px 0 11px 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.destinations .go > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.destinations .name { font-weight: 600; }
+.destinations .address { color: var(--text-dim); font-size: 0.85rem; }
+.destinations a.go { text-decoration: none; }
+.suggestions { margin-top: 6px; gap: 4px; }
+.suggestions .go { padding: 8px 0 8px 14px; }
+.way-there { display: grid; justify-items: end; flex: none; color: var(--text-dim); font-size: 0.85rem; white-space: nowrap; }
+.way-there b { color: var(--text); font-size: 0.95rem; }
+#nearList { padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+#nearList .go > span { white-space: normal; } /* the address is the point, so never cut it short */
+#nearList .go { padding-bottom: 4px; }
+#nearList li { flex-wrap: wrap; row-gap: 0; }
+#nearList .row.chips { flex-wrap: nowrap; }
+#nearList .row.chips button { flex: none; }
+#findFavorites { margin: -2px 0; padding: 2px 0; border-radius: 999px; text-decoration: none; white-space: nowrap; }
+#findFavorites[aria-pressed="true"] { margin-right: -2px; padding: 2px 10px; background: var(--accent); color: #fff; }
+#nearList .star { align-self: flex-start; min-width: 44px; height: 38px; margin: -8px -10px 0 0; }
+.hours { flex: 1 0 calc(100% - 60px); margin: 0; padding: 0 0 11px 14px; color: var(--text-dim); font-size: 0.85rem; }
+.hours summary { cursor: pointer; }
+.hours.open summary { color: var(--ok); }
+.hours.closing summary { color: #ffb454; }
+.hours dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 6px 0 0; }
+.hours dd { margin: 0; color: var(--text); }
+
+/* Next trains and delays */
+#board h2, .station h3 { margin: 0; font-size: 1.05rem; }
+#board .hint.error { color: var(--err); }
+#foundStations .lines { margin-top: 5px; }
+#foundStations .pill { margin-right: 4px; }
+#foundStations { max-height: 55vh; overflow-y: auto; }
+#linePicker { margin-top: 10px; }
+#linePicker h4 { margin: 0; color: var(--text-dim); font-size: 0.8rem; font-weight: 600; }
+#linePicker .chips > span { display: flex; flex-wrap: wrap; gap: 6px; }
+#linePicker button { min-width: 36px; padding: 6px 9px; border: 2px solid transparent; font-weight: 700; }
+#linePicker [aria-pressed="true"] { border-color: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chips button, .chips a { max-width: 100%; text-decoration: none; padding: 7px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.chips.in-a-row { flex-wrap: nowrap; }
+.chips.in-a-row button { flex: 1 1 auto; padding: 7px 3px; font-size: clamp(0.68rem, 3.5vw, 0.88rem); }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.tiles button { padding: 8px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); font: inherit; font-size: clamp(0.72rem, 3.4vw, 0.85rem); cursor: pointer; }
+.tiles span { display: block; font-size: 1.35rem; line-height: 1.3; }
+.chips [aria-pressed="true"], .tiles [aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.station h4 { margin: 12px 0 0; color: var(--text-dim); font-size: 0.8rem; font-weight: 600; }
+.station { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.star { flex: none; align-self: stretch; min-width: 36px; margin-right: -8px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.departures { list-style: none; margin: 2px 0 0; padding: 0; }
+.departures .line { display: flex; align-items: center; gap: 4px; }
+.departures .ride { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; padding: 7px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.departures .pill { flex: none; }
+.departures .to { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: 0.9rem; }
+.departures small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 0.78rem; }
+.departures .times { flex: none; font-weight: 600; text-align: right; white-space: nowrap; }
+.departures .times small { color: var(--text-dim); font-weight: 500; }
+.departures .planned { color: var(--text-dim); }
+.schedule { margin: 2px 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.schedule h4 { margin: 10px 0 0; }
+.schedule .fold { margin-top: 8px; }
+.schedule .fold > summary { color: var(--accent); font-size: 0.88rem; }
+.soon { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 4px 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soon b { font-size: 1.1rem; }
+.soon.live b { color: var(--ok); }
+.soon span { color: var(--text-dim); font-size: 0.9rem; }
+.hour { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); padding: 3px 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.hour span { white-space: pre-wrap; }
+.station .away { color: var(--text-dim); font-size: 0.82rem; font-weight: 500; }
+.fold > summary { padding: 4px 0; font-weight: 600; cursor: pointer; }
+.fold > summary + * { margin-top: 10px; }
+.steps .live, .steps .timetable { margin-top: 4px; font-size: 0.88rem; font-weight: 600; }
+.steps .live { color: var(--ok); }
+.station-name { margin: -3px 0; padding: 3px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.station-name[aria-expanded="true"] { color: var(--accent); }
+.marks { margin: 4px 0 8px; font-weight: 400; }
+.marks .chips { margin: 0 0 6px; }
+/* Every stop on a ride, and the next trains from each */
+.stops { margin-top: 6px; font-size: 0.88rem; }
+.stops > summary { padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+.stops .calls { list-style: none; margin: 6px 0 0; padding: 0; }
+.stops .calls > li { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: 0 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+.stops .calls > li:first-child > div, .stops .calls > li:last-child > div { font-weight: 700; }
+.stops time { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.stops .way { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; color: var(--text-dim); font-size: 0.82rem; font-weight: 500; }
+.stops .next { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; }
+.stops .next.planned { color: var(--text-dim); font-weight: 500; }
+.stops .pill { padding: 1px 6px; font-size: 0.78rem; }
+.stops .link { text-align: left; }
+.stops .faster { margin: 6px 0 0; color: var(--ok); font-weight: 600; }
+.alert .link { font-size: inherit; }
+.alert { margin-top: 4px; color: var(--text-dim); font-size: 0.88rem; }
+.alert.delay summary { color: #ffb454; }
+.alert summary { cursor: pointer; }
+.alert p { margin: 6px 0; white-space: pre-line; line-height: 1.45; }
+
+/* Route studio */
+#routes .lines, #drives .lines { margin-top: 5px; }
+#routes .pill, #drives .pill { margin-right: 2px; padding: 2px 5px; font-size: 0.7rem; }
+#routes:empty, #drives:empty { display: none; }
+form .summary p { margin: 0; }
+form .summary .leave { font-size: clamp(1rem, 5.3vw, 1.35rem); font-weight: 700; }
+form .summary .better { color: var(--ok); font-size: 0.88rem; font-weight: 600; }
+#driveSummary p { letter-spacing: -0.01em; }
+.route-map { list-style: none; margin: 0; padding: 0; }
+.route-map .stop { position: relative; padding: 2px 0 2px 30px; }
+.route-map .stop::before { content: ""; position: absolute; left: 0; bottom: 12px; width: 18px; height: 18px; border: 4px solid var(--text); border-radius: 50%; background: var(--surface); }
+.route-map .stop:has(.hint)::before { bottom: 34px; }
+.route-map .stop .hint { margin-top: 4px; }
+.route-map .ride { margin-left: 6px; padding: 10px 0 10px 24px; border-left: 6px solid var(--border); }
+.route-map .edit { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.route-map .edit .pill { flex: none; }
+.route-map .pill.later { opacity: 0.4; }
+/* The number of stops drops to a second, hidden line when there's no room for it. */
+.route-map .times { flex: 1; display: flex; flex-wrap: wrap; column-gap: 10px; min-width: 0; height: 1.5em; line-height: 1.5; overflow: hidden; color: var(--text-dim); white-space: nowrap; }
+.route-map .schedule { margin: 6px 0 0; }
+.route-map .chips button { padding: 5px 7px; }
+.route-map .chips .pill + .pill { margin-left: 4px; }
+.route-map .chips [aria-pressed="false"] { opacity: 0.55; }
+
+/* Route studio for drives */
+#driveMap { height: min(380px, 52vh); border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.map-box { position: relative; }
+#drawSheet { position: absolute; inset: 0; width: 100%; height: 100%; border: 2px solid #ffb454; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.through { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: pin; }
+.through li { display: flex; align-items: center; gap: 10px; min-width: 0; counter-increment: pin; }
+.through li::before { content: counter(pin); flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--err); color: #fff; font-size: 0.8rem; font-weight: 700; line-height: 22px; text-align: center; }
+.through .drawn { counter-increment: none; }
+.through .drawn::before { content: "✏️"; background: none; }
+.through .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.add-one { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+#undoDrive { justify-self: start; }
+.link:disabled { opacity: 0.45; cursor: default; }
+
+/* Preferences */
+fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
+legend { padding: 0 6px; font-weight: 600; }
+.title { margin: 0 0 12px; }
+.title h2 { margin: 0; }
+.title .switch button { padding: 6px 14px; }
+.mark { display: flex; flex: none; gap: 6px; margin-right: -4px; }
+.mark button { width: 40px; height: 40px; padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text-dim); font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.mark .roads[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.mark .avoidRoads[aria-pressed="true"] { border-color: var(--err); background: var(--err); color: #fff; }
+div.go { cursor: default; }
+#drivePrefs .hint { white-space: pre-wrap; }
+#places { display: grid; gap: 12px; }
+#places:empty { display: none; }
 
 /* Best option */
 .best .eyebrow { color: var(--ok); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
-.best .leave { font-size: 2rem; font-weight: 700; margin: 4px 0 2px; }
+.best .leave { font-size: clamp(1.6rem, 8vw, 2rem); font-weight: 700; margin: 4px 0 2px; }
+.best .leave span { display: inline-block; } /* kept together when the line breaks */
 .best .summary { color: var(--text-dim); margin: 0 0 16px; }
+.best .note { margin: -8px 0 16px; font-size: 0.88rem; line-height: 1.45; }
+.best .slow { color: #ffb454; }
+.best .leave.drive { font-size: clamp(1.05rem, 5.3vw, 1.6rem); }
+.best .summary.drive { font-size: clamp(0.8rem, 3.9vw, 1rem); }
+.best .after { margin-top: 12px; }
+.best .after:empty { display: none; }
+.best .roads { margin: -6px 0 16px; line-height: 1.7; }
+.best .roads .station-name { white-space: nowrap; }
+.best .roads .marks { margin: 6px 0 0; line-height: 1.45; }
+.two-buttons { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.two-buttons .btn { padding: 11px clamp(7px, 3vw, 12px); font-size: clamp(0.74rem, 3.9vw, 1rem); white-space: nowrap; }
+.btn.wait { opacity: 0.6; pointer-events: none; }
+/* The next one after it */
+.backup { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: center; width: 100%; margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.backup:disabled { cursor: default; }
+.backup small { color: var(--text-dim); }
+.backup small:nth-child(2) { text-align: right; }
+.backup .times { font-weight: 600; white-space: nowrap; }
+.backup .lines { display: flex; gap: 0.25em; min-width: 0; }
+.backup .pill:first-child { margin-left: auto; }
+.backup.tight .lines { grid-column: 1 / -1; }
+.backup.tight .pill:first-child { margin-left: 0; }
+.backup .pill { flex: none; padding: 0.15em 0.45em; font-size: 0.75em; white-space: nowrap; }
 .steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
+.steps li > div { min-width: 0; overflow-wrap: anywhere; }
 .steps li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }
 .steps .icon { width: 1.6em; text-align: center; flex: none; }
 .steps .sub { color: var(--text-dim); font-size: 0.88rem; }
+/* Where to get on and off a ride: two dots under its icon, joined by a line in its color */
+.ends { --line: var(--text-dim); display: grid; gap: 8px; margin: 8px 0 6px; }
+.ends > div { position: relative; }
+.ends > div::before { content: ""; position: absolute; left: calc(-0.8em - 12px); top: 0.7em; bottom: calc(-0.7em - 8px); width: 4px; background: var(--line); }
+.ends > :last-child::before { display: none; }
+.ends .end::after { content: ""; position: absolute; left: calc(-0.8em - 17px); top: 0.25em; width: 14px; height: 14px; box-sizing: border-box; border: 3px solid var(--line); border-radius: 50%; background: #fff; }
+.ends .end b { color: var(--text); }
+.ends .station-name { font-size: 1.1rem; font-weight: 700; color: var(--text); }
+.ends .station-name[aria-expanded="true"] { color: var(--accent); }
 
 .pill {
   display: inline-block;
@@ -100,10 +318,18 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .map { height: 320px; padding: 0; overflow: hidden; }
 
-.others { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.others li {
-  display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap;
-  padding: 10px 12px; border-radius: 10px; background: var(--surface-2);
+.others { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.others button {
+  display: flex; justify-content: space-between; gap: 0.6em; align-items: center;
+  width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
-.others .times { font-weight: 600; }
-.others .lines { display: flex; gap: 4px; flex-wrap: wrap; }
+.others [aria-current="true"] { background: rgba(108, 140, 255, 0.18); box-shadow: inset 0 0 0 2px var(--accent); }
+.others .own button { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.others .own .lines { grid-column: 1 / -1; }
+.others .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ok); font-size: 0.88em; font-weight: 600; text-align: right; }
+.others .long button { display: grid; justify-content: stretch; grid-template-columns: minmax(0, 1fr); }
+.others .times { font-weight: 600; white-space: nowrap; flex: none; }
+.others .lines { display: flex; gap: 0.25em; flex: 0 1 auto; min-width: 0; }
+.others .pill { flex: none; padding: 0.15em 0.45em; font-size: 0.8em; white-space: nowrap; }
+/* Last resort for very long line names, once the text is as small as it should get */
+.others.tight .pill { flex: 0 1 auto; min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; }

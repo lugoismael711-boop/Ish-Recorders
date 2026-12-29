@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "dependencies": {
+    "hyparquet": "1.35.3"
+  }
+}

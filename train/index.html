@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Train Home</title>
   <meta name="description" content="Find the quickest train home from where you are right now." />
+  <meta name="theme-color" content="#0e1016" />
+  <meta name="apple-mobile-web-app-title" content="Train Home" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -13,6 +18,7 @@
 <body>
   <header class="topbar">
     <h1>🚆 Train Home</h1>
+    <button id="editPrefs" class="btn btn-ghost" type="button" hidden>My preferences</button>
     <p class="tagline">The quickest train home from where you are right now.</p>
   </header>
 
@@ -20,6 +26,7 @@
     <!-- Setup (shown until a key + home address are saved, or when editing) -->
     <section id="setup" class="card" hidden>
       <h2>Setup</h2>
+      <p id="setupNote" class="hint note" aria-live="polite">Got a setup link? Paste it into either box.</p>
       <form id="setupForm">
         <label>Home address
           <input id="homeInput" type="text" autocomplete="street-address" placeholder="123 Main St, Brooklyn, NY" required />
@@ -41,29 +48,245 @@
 
     <!-- Main -->
     <section id="finder" class="card" hidden>
+      <div class="tabs" role="tablist">
+        <button id="homeTab" type="button" role="tab" aria-selected="true">Go</button>
+        <button id="placesTab" type="button" role="tab" aria-selected="false">My places</button>
+        <button id="routesTab" type="button" role="tab" aria-selected="false">My routes</button>
+        <button id="trainsTab" type="button" role="tab" aria-selected="false">Next trains</button>
+      </div>
       <form id="searchForm" class="search">
-        <label>From
-          <input id="fromInput" type="text" placeholder="📍 My current location" />
-        </label>
-        <div class="row">
-          <label class="check"><input id="trainsOnly" type="checkbox" checked /> Trains only (no buses)</label>
-          <button id="editSetup" class="link" type="button">Change home / key</button>
+        <div id="homePane" class="pane">
+          <div id="sides" class="chips">
+            <button id="toHome" type="button" aria-pressed="true">🏠 Home</button>
+            <button id="toUsual" type="button" aria-pressed="false" hidden></button>
+          </div>
+          <label id="askUsual" hidden>When I'm home, show trains to
+            <select id="usualPicker"></select>
+          </label>
         </div>
-        <button id="goBtn" class="btn btn-big" type="submit">Get me home</button>
+        <div id="goalRow" class="row goal" hidden><strong id="goalName"></strong><button id="clearGoal" class="link" type="button"></button></div>
+        <div class="how">
+          <details id="options">
+            <summary><span id="optionsNow"></span><span class="link">Change</span></summary>
+            <div class="pane">
+              <label>From
+                <input id="fromInput" type="text" placeholder="📍 My current location" />
+              </label>
+              <div class="chips">
+                <button id="leaveNow" type="button" aria-pressed="true">Leave now</button>
+                <button id="leaveLater" type="button" aria-pressed="false">Another day or time</button>
+              </div>
+              <input id="leaveInput" type="datetime-local" aria-label="When to leave" hidden />
+              <label id="trainsOnlyRow" class="check"><input id="trainsOnly" type="checkbox" checked /> Trains only, unless the trip is long</label>
+              <button id="goBtn" class="btn btn-big" type="submit">Get me home</button>
+              <div class="row">
+                <button id="editSetup" class="link" type="button">Change home / key</button>
+                <button id="shareSetup" class="link" type="button">Share setup</button>
+              </div>
+            </div>
+          </details>
+          <div id="travelBy" class="switch" role="group" aria-label="Travel by">
+            <button id="byTrain" type="button" aria-pressed="true">Train</button>
+            <button id="byCar" type="button" aria-pressed="false">Car</button>
+          </div>
+        </div>
+        <div id="placesPane" class="pane" hidden>
+          <div>
+            <div class="row"><span class="hint">Near me, within 10 mi</span><button id="findFavorites" class="link" type="button" aria-pressed="false" hidden>★ Favorites</button></div>
+            <div class="tiles">
+              <button id="findBanks" type="button" aria-pressed="false"><span>🏦</span> Banks</button>
+              <button id="findAtms" type="button" aria-pressed="false"><span>🏧</span> ATMs</button>
+              <button id="findLibraries" type="button" aria-pressed="false"><span>📚</span> Libraries</button>
+              <button id="findShipping" type="button" aria-pressed="false"><span>📦</span> Shipping</button>
+            </div>
+          </div>
+          <div id="nearList" class="pane" hidden></div>
+          <p id="noDestinations" class="hint">Save places you go to, then tap one to see the way there.</p>
+          <div id="destinations" class="pane"></div>
+          <button id="addDestination" class="btn btn-ghost" type="button">Add a place</button>
+        </div>
+        <div id="routesPane" class="pane" hidden>
+          <ul id="routes" class="destinations"></ul>
+          <ul id="drives" class="destinations"></ul>
+          <p id="routesHint" class="hint"></p>
+          <div><span class="hint">Make one from a trip to</span><div id="routeStarts" class="chips"></div></div>
+        </div>
       </form>
       <p id="status" class="status" aria-live="polite"></p>
+      <div id="board" class="pane" hidden>
+        <label class="one-line">Going toward <select id="heading"></select></label>
+        <div id="favoritesWrap" class="pane" hidden>
+          <h2>★ My favorites</h2>
+          <div class="station"><ul id="favorites" class="departures"></ul></div>
+        </div>
+        <h2>Trains near you</h2>
+        <p id="favoritesHint" class="hint">Tap for times, ☆ to keep it on top.</p>
+        <div id="stations" class="pane"></div>
+        <p id="boardStatus" class="hint"></p>
+        <details id="alertsWrap" class="fold" hidden><summary></summary><div id="alerts" class="pane"></div></details>
+        <details id="lookUp" class="fold">
+          <summary>Look up another station</summary>
+          <div class="pane">
+            <div><span class="hint">Pick a line to see its stations</span><div id="linePicker" class="pane"></div></div>
+            <input id="findStation" type="text" autocomplete="off" placeholder="Or type a station or line" aria-label="Find a station" />
+            <ul id="foundStations" class="destinations stops"></ul>
+            <div id="picked" class="pane"></div>
+          </div>
+        </details>
+        <h2>Buses near you</h2>
+        <div id="buses" class="pane"></div>
+      </div>
+    </section>
+
+    <!-- Preferences (kept on this phone; never part of a shared setup link) -->
+    <section id="prefs" class="card" hidden>
+      <div class="row title">
+        <h2>My preferences</h2>
+        <div class="switch" role="group" aria-label="Preferences for">
+          <button id="prefsTrain" type="button" aria-pressed="true">Train</button>
+          <button id="prefsCar" type="button" aria-pressed="false">Car</button>
+        </div>
+      </div>
+      <p class="hint note">
+        These apply to every trip, unless they'd make it much longer. They stay on this phone.
+      </p>
+      <form id="prefsForm">
+        <div id="trainPrefs" class="pane">
+          <fieldset id="basePrefs"><legend>Everywhere</legend></fieldset>
+          <div id="places"></div>
+          <button id="addPlace" class="btn btn-ghost" type="button">Add a starting place</button>
+        </div>
+        <div id="drivePrefs" class="pane" hidden></div>
+        <p id="prefsStatus" class="status" aria-live="polite"></p>
+        <div class="row">
+          <button id="savePrefs" class="btn" type="submit">Save</button>
+          <button id="cancelPrefs" class="btn btn-ghost" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Add or edit a place to go to -->
+    <section id="destinationEdit" class="card" hidden>
+      <h2 id="destinationTitle">Add a place</h2>
+      <form id="destinationForm">
+        <label>Name
+          <input id="destinationName" type="text" autocomplete="off" placeholder="Work" required />
+        </label>
+        <div>
+          <label>Address
+            <input id="destinationAddress" type="text" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Start typing, like 350 5th Ave" required />
+          </label>
+          <ul id="addressChoices" class="destinations suggestions" aria-label="Suggested addresses"></ul>
+        </div>
+        <div>
+          <label>Category (optional)
+            <input id="destinationGroup" type="text" autocomplete="off" placeholder="Type a new one, or tap one below" />
+          </label>
+          <div id="groupChoices" class="chips"></div>
+        </div>
+        <label class="check"><input id="destinationUsual" type="checkbox" /> Show trains here when I'm home</label>
+        <div class="row">
+          <button class="btn" type="submit">Save</button>
+          <button id="removeDestination" class="link" type="button">Remove</button>
+          <button id="cancelDestination" class="btn btn-ghost" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Route studio: change a trip's trains and stations, and save it -->
+    <section id="studio" class="card" hidden>
+      <h2>Route studio</h2>
+      <form id="studioForm">
+        <div id="routeSummary" class="summary" aria-live="polite"></div>
+        <ol id="routeMap" class="route-map"></ol>
+        <div class="row">
+          <button id="undoRoute" class="link" type="button">Undo</button>
+          <button id="flipRoute" class="link" type="button">Flip for the way back</button>
+        </div>
+        <label>Name
+          <input id="routeName" type="text" autocomplete="off" />
+        </label>
+        <label class="check"><input id="routeFirst" type="checkbox" /> Show it first when it fits my trip</label>
+        <div class="row">
+          <button class="btn" type="submit">Save</button>
+          <button id="copyRoute" class="link" type="button">Save as new</button>
+          <button id="deleteRoute" class="link" type="button">Delete</button>
+          <button id="cancelStudio" class="btn btn-ghost" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Route studio for drives: change the roads, and save it -->
+    <section id="driveStudio" class="card" hidden>
+      <h2>Route studio</h2>
+      <form id="driveForm">
+        <div id="driveSummary" class="summary" aria-live="polite"></div>
+        <div class="tabs two" role="group" aria-label="What a finger does on the map">
+          <button id="moveMap" type="button" aria-pressed="true">Move map</button>
+          <button id="drawRoute" type="button" aria-pressed="false">✏️ Draw my route</button>
+        </div>
+        <div class="map-box">
+          <div id="driveMap" class="map"></div>
+          <canvas id="drawSheet" hidden></canvas>
+        </div>
+        <p id="driveHint" class="hint" aria-live="polite"></p>
+        <ol id="drivePins" class="through"></ol>
+        <div class="add-one">
+          <input id="driveThrough" type="text" autocomplete="off" placeholder="Or type a place to go through" aria-label="A place to go through" />
+          <button id="addThrough" class="btn btn-ghost" type="button">Add</button>
+        </div>
+        <div id="driveChoices" class="pane"></div>
+        <button id="undoDrive" class="link" type="button">Undo</button>
+        <label>Name
+          <input id="driveName" type="text" autocomplete="off" />
+        </label>
+        <label class="check"><input id="driveFirst" type="checkbox" /> Show it first when it fits my trip</label>
+        <div class="row">
+          <button id="saveDrive" class="btn" type="submit">Save</button>
+          <button id="copyDrive" class="link" type="button">Save as new</button>
+          <button id="deleteDrive" class="link" type="button">Delete</button>
+          <button id="cancelDrive" class="btn btn-ghost" type="button">Cancel</button>
+        </div>
+      </form>
     </section>
 
     <section id="results" hidden>
       <div id="best" class="card best"></div>
       <div id="map" class="map card" hidden></div>
       <div id="othersWrap" class="card" hidden>
-        <h2>Other options</h2>
+        <h2>Compare options</h2>
+        <p class="hint note">The highlighted one is shown above. Tap another to see it.</p>
         <ul id="others" class="others"></ul>
+      </div>
+      <div id="moreWays" class="card pane" hidden>
+        <h2>More ways to get there</h2>
+        <p id="closestStops" class="hint"></p>
+        <button id="laterTrips" class="btn btn-ghost" type="button">Show later trips</button>
+        <p class="hint">Not every company shares its times with Google. These sites sell tickets or compare them all:</p>
+        <div class="chips">
+          <a href="https://www.amtrak.com/" target="_blank" rel="noopener">Amtrak</a>
+          <a href="https://www.greyhound.com/" target="_blank" rel="noopener">Greyhound</a>
+          <a href="https://www.flixbus.com/" target="_blank" rel="noopener">FlixBus</a>
+          <a href="https://trailways.com/" target="_blank" rel="noopener">Trailways</a>
+          <a href="https://www.wanderu.com/" target="_blank" rel="noopener">Wanderu (compares buses and trains)</a>
+          <a href="https://www.rome2rio.com/" target="_blank" rel="noopener">Rome2Rio (every way to get there)</a>
+        </div>
       </div>
     </section>
   </main>
 
+  <script src="live.js"></script>
+  <script src="stops.js"></script>
+  <script src="far.js"></script>
+  <script src="studio.js"></script>
+  <script src="roads.js"></script>
+  <script src="draw.js"></script>
+  <script src="roadlist.js"></script>
+  <script src="drive.js"></script>
+  <script src="hours.js"></script>
+  <script src="near.js"></script>
+  <script src="suggest.js"></script>
+  <script src="saved.js"></script>
   <script src="train.js"></script>
 </body>
 </html>

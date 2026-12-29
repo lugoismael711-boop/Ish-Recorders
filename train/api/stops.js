@@ -1,0 +1,130 @@
+/* Every stop on a ride, and what can be caught at each one.
+   GET /api/stops?line=1&from=130&to=101&at=1798301880            the stops of the train leaving closest to "at"
+                 &first=1 for the first to get there of those leaving after "at", &whole=1 for all of a bus's stops
+   GET /api/stops?next=127.1798302120,PATH-14S.1798302300         the next trains from each station after each time
+   Only stop codes are sent here, never an address or a location. */
+const { get, lightRailRuns, pathDepartures, timetableDay, PATH_LINES } = require("./live");
+const { subwayRuns } = require("./express");
+const { unzip } = require("../lib/timetable");
+const { quickest } = require("../lib/express");
+const { BUSES, readStopTimes, callsBetween } = require("../lib/stoptimes");
+
+const CLOSE_ENOUGH = 1800; // seconds between the train asked about and the one found
+const LONGEST_WAIT = 5400;
+const MAX_AHEAD = 60 * 86400;
+const kindOf = (stop) => /^(PATH|LR|NB|MB)-/.exec(stop)?.[1] || "subway";
+
+const lightRail = async (at) => (await lightRailRuns(at)).map(({ line, dir, start, calls }) => ({ line, start, id: "timetable", calls: calls.map((c) => ({ stop: c.stop, dir, arrive: c.seconds, leave: c.seconds })) }));
+
+function stopsBetween(runs, lines, from, to, at, isFirst) {
+  let best = null;
+  for (const run of runs) {
+    if (!lines.includes(run.line)) continue;
+    const on = run.calls.findIndex((c) => c.stop === from);
+    const off = on < 0 ? -1 : run.calls.findIndex((c, i) => i > on && c.stop === to);
+    if (off < 0) continue;
+    const wait = run.start + run.calls[on].leave - at;
+    if (isFirst ? wait < 0 || wait > LONGEST_WAIT : Math.abs(wait) >= CLOSE_ENOUGH) continue;
+    const score = isFirst ? run.start + run.calls[off].arrive : Math.abs(wait);
+    if (!best || score < best.score) best = { score, run, on, off };
+  }
+  if (!best) return null;
+  const { run, on, off } = best;
+  return { stops: run.calls.slice(on, off + 1).map((c, i) => ({ id: c.stop, at: run.start + (i ? c.arrive : c.leave) })), dir: run.calls[on].dir, line: run.line, ends: run.calls.at(-1).stop, ...(run.id && { scheduled: true }) };
+}
+
+// PATH shares no timetable, so its stops come without times. "count" tells its two ways to 33rd Street apart.
+function pathStops(from, to, count) {
+  const [a, b] = [from, to].map((s) => s.slice(5));
+  const ways = Object.values(PATH_LINES).filter((l) => l.includes(a) && l.includes(b)).map((l) => {
+    const [i, j] = [l.indexOf(a), l.indexOf(b)];
+    return i < j ? l.slice(i, j + 1) : l.slice(j, i + 1).reverse();
+  }).sort((x, y) => Math.abs(x.length - 1 - count) - Math.abs(y.length - 1 - count) || x.length - y.length);
+  return ways.length ? { stops: ways[0].map((s) => ({ id: `PATH-${s}` })) } : null;
+}
+
+async function busStops(line, from, to, at, feeds, options) {
+  const prefix = `${kindOf(from[0])}-`;
+  const plain = (list) => list.map((s) => s.slice(prefix.length));
+  const days = [-86400, 0].map((shift) => timetableDay(at + shift)).map(({ date, start }) => ({ date: date.replace(/-/g, ""), start }));
+  for (const feed of feeds.filter((f) => BUSES[f])) {
+    const timetable = await get(`${BUSES[feed]}#departures`, async (r) => readStopTimes(unzip(Buffer.from(await r.arrayBuffer()))), 6 * 3600, 20000);
+    const calls = callsBetween(timetable, line, plain(from), plain(to), days, at, options);
+    if (calls) return { scheduled: true, stops: calls.map(({ stop, at: time, name, place }) => ({ id: prefix + stop, at: time, name, place })) };
+  }
+  return null;
+}
+
+async function ride(query, now) {
+  const list = (name) => (query.get(name) || "").split(",").filter((v) => /^[\w-]{1,14}$/.test(v)).slice(0, 8);
+  const [lines, from, to, at] = [list("line"), list("from"), list("to"), Number(query.get("at"))];
+  if (!lines.length || !from.length || !to.length || !(at > now - 6 * 3600 && at < now + MAX_AHEAD)) return null;
+  const kind = kindOf(from[0]);
+  const isFirst = query.has("first");
+  if (kind === "PATH") return pathStops(from[0], to[0], Number(query.get("count")));
+  if (kind === "LR") return stopsBetween(await lightRail(at), lines, from[0], to[0], at, isFirst);
+  if (kind !== "subway") return busStops(lines[0], from, to, at, list("feeds"), { isFirst, isWhole: query.has("whole") });
+  const subway = await subwayRuns(now, at);
+  const found = stopsBetween(subway.runs, lines, from[0], to[0], at, isFirst);
+  if (!found || isFirst) return found;
+  const plan = quickest(subway, new Map([[from[0], 0]]), new Map([[to[0], 0]]), found.stops[0].at);
+  const saves = plan && plan.length > 1 ? found.stops.at(-1).at - plan.at(-1).arrive : 0;
+  return { ...found, ...(saves >= 60 && { faster: { saves, rides: plan } }) };
+}
+
+// asked: [stop, time]. The first train of each line in each direction, at each stop, from each time on.
+async function nextTrains(asked, now) {
+  const next = Object.fromEntries(asked.map(([stop, at]) => [`${stop}.${at}`, []]));
+  const down = [];
+  const attempt = (name, work) => work.catch((err) => { console.error(name, err.message); down.push(name); });
+  const of = (kind) => asked.filter(([stop]) => kindOf(stop) === kind);
+  const fromRuns = (runs, wanted) => {
+    const byStop = new Map();
+    for (const [stop, at] of wanted) byStop.set(stop, [...(byStop.get(stop) || []), at]);
+    const best = new Map();
+    for (const run of runs) {
+      run.calls.slice(0, -1).forEach((call) => {
+        const leave = run.start + call.leave;
+        for (const at of byStop.get(call.stop) || []) {
+          const key = `${call.stop}.${at} ${run.line} ${call.dir}`;
+          if (leave < at || leave > at + LONGEST_WAIT || (best.has(key) && best.get(key).at <= leave)) continue;
+          best.set(key, { line: run.line, dir: call.dir, at: Math.round(leave), to: run.calls.at(-1).stop, ...(run.id && { scheduled: true }) });
+        }
+      });
+    }
+    for (const [key, train] of best) next[key.split(" ")[0]].push(train);
+  };
+  const [subway, rail, path] = [of("subway"), of("LR"), of("PATH")];
+  await Promise.all([
+    subway.length && attempt("subway", subwayRuns(now, Math.min(...subway.map(([, at]) => at))).then(({ runs }) => fromRuns(runs, subway))),
+    rail.length && attempt("light rail", lightRail(rail[0][1]).then((runs) => fromRuns(runs, rail))),
+    path.length && attempt("PATH", (async () => {
+      const found = [];
+      await pathDepartures(new Set(path.map(([stop]) => stop)), now, (stop, d) => found.push({ stop, ...d }));
+      found.sort((a, b) => a.at - b.at);
+      for (const [stop, at] of path) {
+        const list = next[`${stop}.${at}`];
+        for (const { stop: s, line, dir, at: time, to, sign, color } of found) if (s === stop && time >= at && !list.some((d) => d.to === to)) list.push({ line, dir, at: time, to, sign, color });
+      }
+    })()),
+  ]);
+  for (const list of Object.values(next)) list.sort((a, b) => a.at - b.at);
+  return { next, down };
+}
+
+module.exports = async (req, res) => {
+  const query = new URL(req.url, "http://localhost").searchParams;
+  const now = Date.now() / 1000;
+  const asked = (query.get("next") || "").split(",").map((v) => /^([\w-]{1,14})\.(\d{10})$/.exec(v)).filter(Boolean).map(([, stop, at]) => [stop, Number(at)]).filter(([, at]) => at < now + MAX_AHEAD).slice(0, 150);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  try {
+    const answer = asked.length ? await nextTrains(asked, now) : await ride(query, now);
+    if (answer) res.setHeader("Cache-Control", "public, max-age=0, s-maxage=15");
+    else res.statusCode = 404;
+    return res.end(JSON.stringify(answer || { error: "No such trip found" }));
+  } catch (err) {
+    console.error(err);
+    res.statusCode = 502;
+    return res.end(JSON.stringify({ error: "Times not available" }));
+  }
+};

@@ -50,16 +50,18 @@ scripts in `js/` are the whole app.
 
 ## Train Home (`train/`)
 
-A separate mini-app: open `train/index.html` and it tells you the **quickest train
-home** from where you are right now — when to leave, which lines to take, and when
-you'll get home — plus a map of the route and other options.
+A separate app, live at <https://train-home.vercel.app>: the **quickest way home**, or to any saved place,
+from where you are right now, by train, bus, car or on foot.
 
-- Uses Google's **Routes API** (transit directions) and **Maps JavaScript API** (the map).
-- First run asks for your home address and a Google Maps API key. Both are saved
-  only in your browser (`localStorage`), never committed or uploaded anywhere but Google.
-- Create a key at <https://console.cloud.google.com/google/maps-apis>, enable
-  *Routes API* and *Maps JavaScript API*, and ideally restrict it to your site's URL.
-- "Trains only" limits results to subway/rail/light rail; untick it to allow buses.
+- Uses Google's **Routes API** and **Maps JavaScript API**. First run asks for your home address and a Google Maps
+  API key, which are kept only in your browser (`localStorage`), never committed.
+- **Live times** for the subway and PATH come from their public feeds, through `api/`. NJ Transit and MTA buses need a
+  free login each, set on the server as `NJT_USERNAME`, `NJT_PASSWORD` and `MTA_BUS_KEY`.
+- **Walking** is offered with street directions when it's within about two miles, and comes first when it's quick.
+- **Without service** the app still opens and shows the last route. `saved.js` keeps the last one to each of five places
+  for a week, in the browser only; `sw.js` keeps the app itself.
+- `node build.js` writes the station, bus stop, street and store lists from public data (they aren't committed).
+  `highways.json` is made by hand with `node tools/highways.js` when highways change.
 
 ## Privacy
 

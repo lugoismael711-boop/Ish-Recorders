@@ -1,3 +1,13 @@
 .DS_Store
 node_modules/
 *.log
+train/stations.json
+train/hubs.json
+train/atms.json
+train/libraries.json
+train/shipping.json
+train/hours.json
+train/buses/
+train/streets/
+train/package-lock.json
+.vercel
