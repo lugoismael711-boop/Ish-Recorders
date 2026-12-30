@@ -190,6 +190,20 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .soon span { color: var(--text-dim); font-size: 0.9rem; }
 .hour { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); padding: 3px 0; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .hour span { white-space: pre-wrap; }
+/* The ways home: when each gets there, then the trains to take */
+.way { display: grid; gap: 8px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.way .by { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; white-space: nowrap; }
+.way .by b { font-size: clamp(0.98rem, 4.9vw, 1.15rem); }
+.way small { color: var(--text-dim); font-size: clamp(0.76rem, 3.7vw, 0.85rem); }
+.way .lines { display: flex; gap: 0.3em; min-width: 0; }
+.way .pill { flex: none; padding: 0.15em 0.5em; font-size: 0.85em; white-space: nowrap; }
+.way.tight .lines { flex-wrap: wrap; }
+.way + .hint { margin: 10px 0 4px; }
+.way + .btn { margin-top: 12px; }
+button.soon { align-items: center; width: 100%; padding: 9px 0; border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.soon small { display: block; color: var(--text-dim); font-size: 0.82rem; white-space: normal; }
+.soon .by { flex: none; color: var(--text); font-size: clamp(0.8rem, 4vw, 0.95rem); font-weight: 600; }
+.soon + .btn { width: 100%; margin-top: 12px; }
 .station .away { color: var(--text-dim); font-size: 0.82rem; font-weight: 500; }
 .fold > summary { padding: 4px 0; font-weight: 600; cursor: pointer; }
 .fold > summary + * { margin-top: 10px; }
@@ -199,6 +213,10 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .station-name[aria-expanded="true"] { color: var(--accent); }
 .marks { margin: 4px 0 8px; font-weight: 400; }
 .marks .chips { margin: 0 0 6px; }
+.steps .marks > .chips { flex-wrap: nowrap; }
+.steps .marks > .chips button { flex: none; padding: 7px clamp(6px, 2.8vw, 12px); font-size: clamp(0.74rem, 3.6vw, 0.88rem); }
+.station-name:has(.pill) { text-decoration: none; }
+.station-name:has(.pill) span:last-child { text-decoration: underline dotted; }
 /* Every stop on a ride, and the next trains from each */
 .stops { margin-top: 6px; font-size: 0.88rem; }
 .stops > summary { padding: 4px 0; color: var(--accent); font-weight: 600; cursor: pointer; }

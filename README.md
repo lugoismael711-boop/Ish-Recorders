@@ -57,6 +57,10 @@ from where you are right now, by train, bus, car or on foot.
   API key, which are kept only in your browser (`localStorage`), never committed.
 - **Live times** for the subway and PATH come from their public feeds, through `api/`. NJ Transit and MTA buses need a
   free login each, set on the server as `NJT_USERNAME`, `NJT_PASSWORD` and `MTA_BUS_KEY`.
+- **Take me home**, in Next trains, lists the next trains that lead home from where you are and when each gets you there, with the one
+  before if there's still time to catch it (`homeward.js`). Tap one for its directions.
+- **Preferred or not**: tap a train or a station in the directions to mark it. With a train marked Not preferred it looks for another
+  way: other trains between the same stations, another station close by, or a bus.
 - **Walking** is offered with street directions when it's within about two miles, and comes first when it's quick.
 - **Without service** the app still opens and shows the last route. `saved.js` keeps the last one to each of five places
   for a week, in the browser only; `sw.js` keeps the app itself.

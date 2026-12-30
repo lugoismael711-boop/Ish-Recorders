@@ -121,7 +121,7 @@ window.trainLive = (() => {
   const byUrgency = (a, b) => urgency(a) - urgency(b);
 
   // ---- "Next trains" tab: favorites, then whatever stops close by ----
-  const board = $("#board");
+  const board = $("#nearBoard");
   const boardStatus = $("#boardStatus");
   const favoritesWrap = $("#favoritesWrap");
   const favoritesEl = $("#favorites");
@@ -329,7 +329,7 @@ window.trainLive = (() => {
     stationsEl.replaceChildren(...cards);
 
     // Buses have their own section, at the end of the tab.
-    if (busCards.length) busCards.push(hint(buses && Object.values(buses.departures).flat().some((d) => !d.scheduled) ? "Green times are live. Gray ones are the timetable." : "Bus times are from the timetable, not live."));
+    if (busCards.length) busCards.push(hint(buses && Object.values(buses.departures).flat().some((d) => !d.scheduled) ? "Colored times are live. Gray ones are the timetable." : "Bus times are from the timetable, not live."));
     else if (isLost) busCards.push(hint("Buses show here once this site can use your location."));
     else if (isLocated && (near.noStops || shown.noBuses)) busCards.push(hint("Couldn't get bus times. Trying again shortly."));
     else if (isLocated && !near.buses.length) busCards.push(hint("No bus stops within a third of a mile."));
@@ -610,8 +610,8 @@ window.trainLive = (() => {
     return roughTimes((await res.json()).stops.map((s) => s.id), data, leave, arrive).slice(1);
   }
 
-  // parts: a trip's walks and rides, starting now or at departAt. isAvoided: station names not to add. Returns the parts up to the end of its subway rides, redone, or null.
-  async function quickerSubway(parts, departAt, isAvoided = () => false) {
+  // parts: a trip's walks and rides, starting now or at departAt. isAvoided: station names not to add, isLeftOut: lines not to take. Returns the parts up to the end of its subway rides, redone, or null.
+  async function quickerSubway(parts, departAt, { isAvoided = () => false, isLeftOut = () => false } = {}) {
     const data = await loadStations();
     const matches = parts.map((p) => p.t && identify(p.t, data));
     const start = matches.findIndex(isSubway);
@@ -651,14 +651,15 @@ window.trainLive = (() => {
       }
     }
     const list = (places) => [...places].slice(0, 40).map(([id, walk]) => `${id}.${walk}`).join();
-    const res = await fetch(`api/express?from=${list(from)}&to=${list(to)}&at=${Math.round(ready)}`);
+    const without = Object.keys(data.lines).filter((l) => isLeftOut(data.lines[l][0]));
+    const res = await fetch(`api/express?from=${list(from)}&to=${list(to)}&at=${Math.round(ready)}${without.length ? `&without=${without}` : ""}`);
     if (!res.ok) return null;
     const { rides } = await res.json();
     if (!rides) return null;
 
     const redone = rides.flatMap((r, i) => {
       const [nameShort, color, textColor] = data.lines[r.line];
-      const ride = { type: "transit", t: {
+      const ride = { type: "transit", via: (r.via || []).map((id) => data.byId.get(id)).filter(Boolean).map((s) => s.at), t: {
         stopDetails: { departureStop: stopAt(r.from), arrivalStop: stopAt(r.to), departureTime: new Date(r.leave * 1000).toISOString(), arrivalTime: new Date(r.arrive * 1000).toISOString() },
         headsign: (data.byId.get(r.ends) || {}).name, stopCount: r.stops,
         transitLine: { nameShort, color, textColor, agencies: [{ name: "MTA New York City Transit" }], vehicle: { type: "SUBWAY" } },
@@ -695,19 +696,22 @@ window.trainLive = (() => {
       if (current !== trip) return;
       for (const { times, slot, readyAt, first, match } of rides) {
         const ready = Math.max(readyAt(), Date.now()) / 1000 - 60;
-        const trains = live.departures[match.from.id].filter((d) => match.runs(d.line) && d.calls.includes(match.to.id) && d.at >= ready).slice(0, 3);
+        const all = live.departures[match.from.id].filter((d) => match.runs(d.line) && d.calls.includes(match.to.id));
+        const trains = all.filter((d) => d.at >= ready).slice(0, 3);
+        const before = all.findLast((d) => d.at < ready && d.at * 1000 >= readyAt(true)); // the last one before those, for someone who hurries
         times.replaceChildren();
         if (trains.length) {
           const label = trains[0].scheduled ? "Timetable" : "Live";
           times.append(el("div", { className: label.toLowerCase(), textContent: `${label}: ${first ? `next in ${inMinutes(trains)}` : trains.map((d) => clock(d.at)).join(", ")}` }));
         }
+        if (before) times.append(el("div", { className: "sub before", textContent: `One before: ${first ? `in ${inMinutes([before])}` : clock(before.at)}, if you hurry` }));
         const concerns = (a) => a.lines.some(match.runs) && matters(a, [match.from, match.to]);
         drawKeepingOpen(slot, live.alerts.filter(concerns).sort(byUrgency).slice(0, 3).map((a) => alertBox(a, data.lines)));
       }
     } catch { /* the planned times are still on screen */ }
   }
 
-  // rides: [{ t: Google's transit details, times, slot: elements for the next trains and the alerts, readyAt: () => when you can board, first }]
+  // rides: [{ t: Google's transit details, times, slot: elements for the next trains and the alerts, readyAt: (isHurrying) => when you can board, first }]
   function followTrip(rides) {
     trip = rides && { rides };
     refreshTrip();
@@ -722,6 +726,6 @@ window.trainLive = (() => {
   setInterval(refresh, REFRESH_MS);
   document.addEventListener("visibilitychange", refresh);
 
-  const kit = { el, pill, clock, metersBetween, signText, loadStations, busStopsAround, fetchTimetable, identify, rideName, roughTimes };
+  const kit = { el, pill, clock, metersBetween, signText, loadStations, busStopsAround, fetchLive, fetchTimetable, identify, rideName, roughTimes };
   return { openBoard, followTrip, quickerSubway, kit, headTo: (place) => { heading = place; } };
 })();

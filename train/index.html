@@ -119,6 +119,12 @@
       </form>
       <p id="status" class="status" aria-live="polite"></p>
       <div id="board" class="pane" hidden>
+        <div class="tabs two" role="group" aria-label="Which trains to show">
+          <button id="boardNear" type="button" aria-pressed="true">Near me</button>
+          <button id="boardHome" type="button" aria-pressed="false">🏠 Take me home</button>
+        </div>
+        <div id="wayHome" class="pane" hidden></div>
+        <div id="nearBoard" class="pane">
         <label class="one-line">Going toward <select id="heading"></select></label>
         <div id="favoritesWrap" class="pane" hidden>
           <h2>★ My favorites</h2>
@@ -140,6 +146,7 @@
         </details>
         <h2>Buses near you</h2>
         <div id="buses" class="pane"></div>
+        </div>
       </div>
     </section>
 
@@ -296,6 +303,7 @@
   <script src="spots.js"></script>
   <script src="hold.js"></script>
   <script src="stationmap.js"></script>
+  <script src="homeward.js"></script>
   <script src="train.js"></script>
 </body>
 </html>

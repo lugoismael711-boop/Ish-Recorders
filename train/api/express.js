@@ -1,5 +1,6 @@
 /* The quickest subway ride between stations: GET /api/express?from=138.180,228.390&to=101.0&at=1798293480
    Each station has the seconds to walk there first, or from there afterwards. "at" is when that walk starts.
+   &without=B,6X leaves lines out.
    Only station codes are sent here, never an address or a location. */
 const { get, subwayTrips, timetableDay, SUBWAY_FEEDS } = require("./live");
 const { unzip } = require("../lib/timetable");
@@ -42,7 +43,9 @@ module.exports = async (req, res) => {
     return res.end(JSON.stringify({ error: "Bad request" }));
   }
   try {
-    const rides = quickest(await subwayRuns(now), from, to, at);
+    const without = (query.get("without") || "").split(",");
+    const { runs, walks } = await subwayRuns(now);
+    const rides = quickest({ runs: runs.filter((r) => !without.includes(r.line)), walks }, from, to, at);
     res.setHeader("Cache-Control", "public, max-age=0, s-maxage=15");
     return res.end(JSON.stringify({ rides }));
   } catch (err) {

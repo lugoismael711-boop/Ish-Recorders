@@ -81,7 +81,7 @@ function quickest({ runs, walks }, from, to, ready) {
   const cost = (plan) => plan.at + plan.count * WORTH_CHANGING;
   const chosen = plans.reduce((a, b) => (!a || cost(b) < cost(a) ? b : a), null);
   return chosen && withMostSlack(rides(chosen)).map(({ run, on, off }) => ({
-    line: run.line, ends: run.calls.at(-1).stop, from: run.calls[on].stop, leave: run.start + run.calls[on].leave, to: run.calls[off].stop, arrive: run.start + run.calls[off].arrive, stops: off - on,
+    line: run.line, ends: run.calls.at(-1).stop, from: run.calls[on].stop, leave: run.start + run.calls[on].leave, to: run.calls[off].stop, arrive: run.start + run.calls[off].arrive, stops: off - on, via: run.calls.slice(on, off + 1).map((c) => c.stop),
   }));
 }
 

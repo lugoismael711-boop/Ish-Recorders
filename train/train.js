@@ -72,6 +72,7 @@
   const hold = window.trainHold;
   const eras = window.trainEras;
   const stationMap = window.trainStationMap;
+  const homeward = window.trainHomeward;
   const { rideName } = window.trainLive.kit;
 
   // ---- Settings (browser-only storage) ----
@@ -118,6 +119,7 @@
     store.set("home", settings.home);
     store.set("key", settings.key);
     clearResults(); // they may be for the old address
+    homeward.forget();
     showFinder();
     searchOnOpen();
   });
@@ -419,7 +421,7 @@
     const w = simplify(wanted);
     const line = t.transitLine || {};
     if (!w) return false;
-    if (simplify(line.nameShort) === w) return true;
+    if (simplify(line.nameShort) === w || simplify(rideName(t)) === w) return true;
     // Short names like "A" or "1" must match exactly; longer ones may be part of the full name.
     return w.length > 2 && [line.nameShort, line.name, ...(line.agencies || []).map((a) => a.name)].some((n) => hasWords(simplify(n), w));
   }
@@ -468,7 +470,8 @@
   const TOO_LATE = 100;
   function misfit(trip, p) {
     const missed = p.stations.filter((s) => !usesPreferred(trip, s, p)).length;
-    return (avoids(trip, p) ? 0 : AVOIDED) + (missed ? (4 * missed) / p.stations.length : 0) + (p.lines.length && !usesLine(trip, p.lines) ? 1 : 0);
+    const without = p.lines.filter((l) => !usesLine(trip, [l])).length;
+    return (avoids(trip, p) ? 0 : AVOIDED) + (missed ? (4 * missed) / p.stations.length : 0) + (without ? without / p.lines.length : 0);
   }
 
   // Preferences choose between trips that arrive around the same time, not one that takes far longer.
@@ -570,6 +573,7 @@
     const { arrivalStop } = trips[0].rides.at(-1).t.stopDetails;
     p.ends = { start: position, end: placeOf(arrivalStop) };
     p.spots = trips.some((t) => t.isLong) ? [] : (await Promise.all(p.stations.map((s) => findSpot(s, p.ends)))).filter(Boolean);
+    p.hopedFor = p.lines; // Google may leave out one that goes there too
     if (!isHome && !trips.some((t) => usesLine(t, p.lines))) p.lines = [];
     keepSpots(p, p.spots);
     return p;
@@ -580,9 +584,45 @@
     p.any = PREF_FIELDS.some(([field]) => p[field].length);
   }
 
+  // The two closest stations to where a trip starts with a train that isn't among those not preferred.
+  const NEARBY_METERS = 1200;
+  async function stationsNear({ ends, avoidLines, avoidStations }) {
+    const data = await window.trainLive.kit.loadStations().catch(() => ({ stations: [] }));
+    const away = (s) => (ends.start ? metersBetween(ends.start, toPoint(s.at)) : Infinity);
+    const isFine = (s) => s.lines.some((l) => !avoidLines.some((w) => simplify(w) === simplify(data.lines[l][0]))) && !avoidStations.some((w) => stationMatches(s.name, w));
+    return data.stations.filter((s) => away(s) < NEARBY_METERS && isFine(s)).sort((a, b) => away(a) - away(b)).slice(0, 2).map((s) => ({ name: s.name, stop: { location: { latLng: toPoint(s.at) } } }));
+  }
+
+  // The same ways there with other trains: without those not preferred, and on the preferred ones that run between the same stations.
+  async function swapTrains(trips, origin, destination, p) {
+    if (!p.avoidLines.length && !p.hopedFor.length) return trips;
+    const best = [...trips].sort((a, b) => a.arriveBy - b.arriveBy).slice(0, 3);
+    const isUnwanted = (t) => p.avoidLines.some((l) => lineMatches(t, l));
+    const wanted = p.hopedFor.filter((l) => !trips.some((t) => avoids(t, p) && usesLine(t, [l])));
+    const unwanted = best.filter((t) => t.rides.some((r) => isUnwanted(r.t)));
+    const found = (await Promise.all([
+      ...unwanted.map((t) => redoSubway(t, destination, p, true).catch(() => null)),
+      ...(wanted.length ? best.map((t) => studio.onTrains(t, (name) => wanted.some((l) => simplify(l) === simplify(name)), { origin, destination }).catch(() => null)) : []),
+    ])).filter((t) => t && avoids(t, p));
+    // Another way altogether: from another station close by, or a bus in place of the PATH or the light rail.
+    if (unwanted.length && ![...trips, ...found].some((t) => avoids(t, p))) {
+      const others = await Promise.all([
+        ...(await stationsNear(p)).map((spot) => tripsThrough(origin, spot, destination, p).catch(() => [])),
+        ...[null, BUS, ["BUS", "SUBWAY", "TRAIN"]].map((modes) => fetchRoutes(origin, destination, chosenTime(), modes).then((routes) => routes.map((r) => toTrip(r)), () => [])),
+      ]);
+      found.push(...others.flat().filter((t) => t && avoids(t, p)));
+    }
+    const all = uniqueTrips([...trips, ...found]);
+    if (!p.lines.length && all.some((t) => usesLine(t, p.hopedFor))) p.lines = p.hopedFor;
+    p.any = PREF_FIELDS.some(([field]) => p[field].length);
+    return all;
+  }
+
   // Look for trips that suit the preferences better when Google's own don't.
   async function addPreferredTrips(trips, origin, destination, p) {
-    if (!p.any || trips.some((t) => t.isLong)) return trips;
+    if (trips.some((t) => t.isLong)) return trips;
+    trips = await swapTrains(trips, origin, destination, p);
+    if (!p.any) return trips;
     const rank = ranker(trips, p);
     const good = trips.filter((t) => rank(t) < AVOIDED);
     const missing = p.spots.filter((s) => !good.some((t) => usesPreferred(t, s.name, p)));
@@ -600,18 +640,30 @@
   }
 
   // ---- Express shortcuts Google leaves out ----
-  async function fasterTrip(trip, destination, p) {
+  // The trip with its subway rides worked out again, or null. isSwap: along other tracks, so the line on the map changes too.
+  async function redoSubway(trip, destination, p, isSwap) {
     if (trip.isLong) return null; // the long ride's departure decides when it arrives
-    const plan = await window.trainLive.quickerSubway(trip.parts, chosenTime(), (name) => p.avoidStations.some((w) => stationMatches(name, w)));
+    const plan = await window.trainLive.quickerSubway(trip.parts, chosenTime(), {
+      isAvoided: (name) => p.avoidStations.some((w) => stationMatches(name, w)),
+      isLeftOut: (line) => p.avoidLines.some((l) => simplify(l) === simplify(line)),
+    });
     if (!plan) return null;
-    const redone = { legs: [{ steps: plan.parts.map((p) => (p.t ? { transitDetails: p.t } : { staticDuration: `${p.seconds}s` })) }] };
+    const redone = { legs: [{ steps: plan.parts.map((part) => (part.t ? { transitDetails: part.t } : { staticDuration: `${part.seconds}s` })) }] };
     const onward = plan.next ? await fetchRoutes({ location: plan.next.location }, destination, new Date(plan.arrive * 1000)) : [{}];
-    const [best] = onward.map((r) => toTrip(redone, r)).filter(Boolean).sort((a, b) => a.arriveBy - b.arriveBy);
+    const [best] = onward.map((r) => toTrip(redone, r)).filter(Boolean).sort((a, b) => avoids(b, p) - avoids(a, p) || a.arriveBy - b.arriveBy);
+    if (!best) return null;
+    const ends = ({ departureStop, arrivalStop }) => [departureStop, arrivalStop].map((stop) => Object.values(placeOf(stop)));
+    const drawn = plan.parts.filter((part) => part.t).map(({ via, t }) => (via && via.length ? via : ends(t.stopDetails)));
+    return { ...best, lines: isSwap ? [...drawn, ...best.lines] : trip.lines, fare: trip.fare };
+  }
+
+  async function fasterTrip(trip, destination, p) {
+    const best = await redoSubway(trip, destination, p);
     const saved = best ? Math.round((trip.arriveBy - best.arriveBy) / 60000) : 0;
     if (saved < 2 || misfit(best, p) > misfit(trip, p)) return null;
     const names = (t) => t.rides.map((r) => (r.t.transitLine || {}).nameShort);
     const added = [...new Set(names(best))].filter((n) => n && !names(trip).includes(n));
-    return { ...best, lines: trip.lines, fare: trip.fare, tip: `${saved} min faster than Google's route${added.length ? `, using the ${added.join(" and ")}` : ""}.` };
+    return { ...best, tip: `${saved} min faster than Google's route${added.length ? `, using the ${added.join(" and ")}` : ""}.` };
   }
 
   async function fasterTrips(trips, destination, p) {
@@ -642,7 +694,7 @@
     if (p.place) notes.push(`Using your preferences for ${p.place}.`);
     if (best.custom) notes.push("This is one of your routes.");
     else if (!fits(best, p)) notes.push("No trip fits all your preferences right now, so this is the closest.");
-    else if (p.avoidStations.length) notes.push(`Avoiding ${p.avoidStations.join(", ")}.`);
+    else if (p.avoidStations.length || p.avoidLines.length) notes.push(`Avoiding ${[...p.avoidStations, ...p.avoidLines.map((l) => `the ${l}`)].join(", ")}.`);
     const soonest = trips.reduce((a, b) => (b.arriveBy < a.arriveBy ? b : a));
     const sooner = Math.round((best.arriveBy - soonest.arriveBy) / 60000);
     if (sooner >= 1) notes.push(`Another option below gets ${goal.home ? "home" : "there"} ${sooner} min sooner.`);
@@ -742,6 +794,7 @@
       store.set("prefs", JSON.stringify(prefs));
       drives.readPrefs();
       near.redraw();
+      homeward.forget();
       showFinder();
       search();
     } catch (err) {
@@ -752,16 +805,19 @@
     }
   });
 
-  // ---- Marking a station from the directions ----
+  // ---- Marking a station or a train from the directions ----
   let startedNear = null; // the saved starting place whose preferences apply to the trips on screen
-  let marking = { key: "" }; // the station being marked: its key, button and the slot its choices show in
-  const markOf = (name, p = prefsNear(startedNear)) => (p.avoidStations.some((w) => stationMatches(name, w)) ? "avoidStations" : p.stations.some((w) => stationMatches(name, w)) ? "stations" : "");
+  let marking = { key: "" }; // what's being marked: its key, button and the slot its choices show in
+  // What can be marked: the lists it's kept in, and whether a name in them means it.
+  const STATIONS = { liked: "stations", disliked: "avoidStations", means: stationMatches, hint: "Preferred: trips that use this station come first. Not preferred: they come last." };
+  const TRAINS = { liked: "lines", disliked: "avoidLines", means: (name, w) => simplify(name) === simplify(w), hint: "Preferred: trips with it come first. Not preferred: it looks for a way without it." };
+  const markOf = (kind, name, p = prefsNear(startedNear)) => [kind.disliked, kind.liked].find((field) => p[field].some((w) => kind.means(name, w))) || "";
 
-  // field: "stations" (preferred), "avoidStations" (not preferred) or "" (neither)
-  function markStation(name, field) {
+  // field: one of the kind's lists, or "" for neither
+  function mark(kind, name, field) {
     const lists = [prefs.base, ...(startedNear ? [startedNear] : [])];
     for (const list of lists) {
-      for (const f of ["stations", "avoidStations"]) list[f] = splitList(list[f]).filter((w) => !stationMatches(name, w)).join(", ");
+      for (const f of [kind.liked, kind.disliked]) list[f] = splitList(list[f]).filter((w) => !kind.means(name, w)).join(", ");
     }
     if (field) {
       const list = startedNear && startedNear[field] ? startedNear : prefs.base;
@@ -769,30 +825,43 @@
     }
     store.set("prefs", JSON.stringify(prefs));
     marking = { key: "" };
+    homeward.forget();
+    const wasHeld = isHeldShown();
     clearResults();
     search();
+    if (wasHeld) setStatus("Saved. The route you're holding stays as it is. New route from here uses it right away.");
   }
 
-  function markChoices(name, isPassing) {
-    const mark = markOf(name);
+  function markChoices(kind, name, { isPassing, others } = {}) {
+    const now = markOf(kind, name);
     const choice = (field, text) => {
-      const button = el("button", { type: "button", textContent: text, ariaPressed: String(mark === field) });
-      button.addEventListener("click", () => markStation(name, mark === field ? "" : field));
+      const button = el("button", { type: "button", textContent: text, ariaPressed: String(now === field) });
+      button.addEventListener("click", () => mark(kind, name, now === field ? "" : field));
       return button;
     };
+    const instead = el("div", { className: "instead" });
+    if (others) others.then((list) => {
+      if (!list.length) return;
+      instead.append(el("span", { className: "hint", textContent: "Or prefer another that goes there:" }), el("div", { className: "chips" }, ...list.map((line) => {
+        const button = el("button", { type: "button", ariaLabel: `Prefer the ${line[0]}`, ariaPressed: String(markOf(TRAINS, line[0]) === TRAINS.liked) }, window.trainLive.kit.pill(line));
+        button.addEventListener("click", () => mark(TRAINS, line[0], button.ariaPressed === "true" ? "" : TRAINS.liked));
+        return button;
+      })));
+    }).catch(() => {});
     return el("div", { className: "marks" },
-      el("div", { className: "chips" }, choice("stations", "★ Preferred"), choice("avoidStations", "✕ Not preferred")),
+      el("div", { className: "chips" }, choice(kind.liked, "★ Preferred"), choice(kind.disliked, "✕ Not preferred")),
+      instead,
       el("p", { className: "hint", textContent: isPassing ? "This train only passes through here. To get a different train, mark the station where you get on or off."
-        : "Preferred: trips that use this station come first. Not preferred: they come last. Tap again to undo." }));
+        : `${kind.hint} Tap again to undo.` }));
   }
 
-  // A station's name to tap. key tells it apart when the directions are redrawn; slot is where its choices go.
-  function stationButton(name, slot, key, isPassing) {
-    const mark = markOf(name);
-    const button = el("button", { type: "button", className: "station-name", textContent: `${mark === "stations" ? "★ " : mark ? "✕ " : ""}${name}` });
+  // A name to tap to mark it. key tells it apart when the directions are redrawn; slot is where its choices go.
+  function markButton(kind, name, slot, key, options, ...content) {
+    const now = markOf(kind, name);
+    const button = el("button", { type: "button", className: "station-name" }, now === kind.liked ? "★ " : now ? "✕ " : null, ...(content.length ? content : [name]));
     const open = () => {
       marking = { key, button, slot };
-      slot.replaceChildren(markChoices(name, isPassing));
+      slot.replaceChildren(markChoices(kind, name, options));
       button.ariaExpanded = "true";
     };
     const close = () => {
@@ -808,6 +877,22 @@
     });
     if (marking.key === key) open();
     return button;
+  }
+  const stationButton = (name, slot, key, isPassing) => markButton(STATIONS, name, slot, key, { isPassing });
+
+  // The other lines that run between the same two stations, as [name, color, text color].
+  async function linesLike(t) {
+    const { loadStations, identify } = window.trainLive.kit;
+    const data = await loadStations();
+    const match = identify(t, data);
+    if (!match) return [];
+    const runs = (stop) => stop.byDay || stop.lines;
+    const found = runs(match.from).filter((l) => runs(match.to).includes(l) && !match.runs(l) && data.lines[l]).map((l) => data.lines[l]);
+    return found.filter(([name], i) => found.findIndex(([other]) => other === name) === i);
+  }
+  function trainButton(t, slot, title) {
+    const key = `train|${t.stopDetails.departureTime}|${rideName(t)}`;
+    return markButton(TRAINS, rideName(t), slot, key, { others: linesLike(t) }, linePill(t), " ", el("span", { textContent: title }));
   }
 
   // ---- Places to go ----
@@ -910,6 +995,7 @@
   }
 
   function clearResults() {
+    ready = null;
     clearTimeout(slowTimer);
     lastShown = null;
     hasResults = false;
@@ -923,7 +1009,7 @@
     if (next === tab) return;
     openTab(next);
     searchOnOpen(isOpening);
-    if (tab === trainsTab) window.trainLive.openBoard({ getPosition, findTrips, places: [{ ...homeGoal, name: "Home", address: settings.home }, ...destinations] });
+    if (tab === trainsTab) homeward.open();
   }
 
   function openTab(next) {
@@ -1009,6 +1095,7 @@
   studio.setUp({
     fetchRoutes, toTrip, getOrigin, fmtRange, fmtSpan,
     startTime: () => (chosenTime() || Date.now()).valueOf() / 1000,
+    isLeftOut: (line) => prefsNear(startedNear).avoidLines.some((l) => simplify(l) === simplify(line)),
     walk: async (origin, destination) => {
       const [route] = await callRoutes({ origin, destination, travelMode: "WALK" }, "routes.duration");
       return route ? secs(route.duration) : Infinity;
@@ -1183,22 +1270,39 @@
     return el("a", { className: "link", href: uri, target: "_blank", rel: "noopener", textContent: `Tickets and info: ${name}` });
   }
 
-  // The one to take after missing the trip shown. next: a trip, null when there's none, or undefined while looking.
-  function drawBackup(box, trip, next, onPick) {
-    if (!next) {
+  // Hurrying takes about half the time of a walk.
+  const HURRY = 0.5;
+  const walkTo = (trip) => (trip.parts[0].t ? 0 : trip.parts[0].seconds * 1000);
+  const boardsAt = (trip) => Date.parse(trip.rides[0].t.stopDetails.departureTime);
+  const nameBefore = (trip) => (boardsAt(trip) < Date.now() + walkTo(trip) ? "One before, if you hurry" : "One before");
+
+  // The one to take instead of the trip shown: after missing it, or just before it.
+  // other: a trip, null when there's none, or undefined while looking.
+  function drawBackup(box, trip, other, onPick, title = "If you miss it") {
+    if (!other) {
       box.disabled = true;
-      box.replaceChildren(el("small", { textContent: "If you miss it" }), el("small", { textContent: next === null ? "Nothing else soon" : "Checking…" }));
+      box.replaceChildren(el("small", { textContent: title }), el("small", { textContent: other === null ? "Nothing else soon" : "Checking…" }));
       return;
     }
-    const later = Math.round((next.arriveBy - trip.arriveBy) / 60000);
+    const later = Math.round((other.arriveBy - trip.arriveBy) / 60000);
     box.disabled = false;
-    box.onclick = () => onPick(next);
+    box.onclick = () => onPick(other);
     box.replaceChildren(
-      el("small", { textContent: "If you miss it" }),
+      el("small", { textContent: title }),
       el("small", { textContent: later ? `${fmtSpan(Math.abs(later) * 60000)} ${later > 0 ? "later" : "sooner"}` : "Same arrival" }),
-      el("span", { className: "times", textContent: fmtRange(next, true) }),
-      el("span", { className: "lines" }, ...next.rides.map((r) => linePill(r.t))));
+      el("span", { className: "times", textContent: fmtRange(other, true) }),
+      el("span", { className: "lines" }, ...other.rides.map((r) => linePill(r.t))));
     fitLines();
+  }
+
+  // The same rides on the train before, while there's still time to catch it if they hurry. Null when there's none.
+  async function findBefore(trip, origin, destination) {
+    if (trip.isLong || trip.isWalk || chosenTime()) return null;
+    const after = Date.now() + walkTo(trip) * HURRY;
+    if (boardsAt(trip) - after < 60000) return null;
+    const before = await studio.justBefore(trip, { origin, destination, after: after / 1000 }).catch(() => null);
+    if (!before || boardsAt(before) >= Date.now() + walkTo(before)) return before;
+    return { ...before, tip: `It's a ${mins(walkTo(before) / 1000)} min walk and the ${rideName(before.rides[0].t)} leaves at ${fmtTime(new Date(boardsAt(before)))}, so hurry.` };
   }
 
   function mapsButton(origin, goal, travelmode = "transit") {
@@ -1207,7 +1311,8 @@
     return el("a", { className: "btn btn-ghost", href: `https://www.google.com/maps/dir/?${query}`, target: "_blank", rel: "noopener", textContent: "Open in Google Maps" });
   }
 
-  function renderBest(trip, origin, goal, title, note, p, backup) {
+  // others: the ones to take before or after it
+  function renderBest(trip, origin, goal, title, note, p, ...others) {
     const held = hold.get();
     const isHeld = Boolean(held) && held.trip === trip;
     const isSoon = leavesSoon(trip);
@@ -1254,8 +1359,9 @@
       const arr = (lv.arrivalTime && lv.arrivalTime.time && lv.arrivalTime.time.text) || fmtTime(new Date(sd.arrivalTime), lv.arrivalTime && lv.arrivalTime.timeZone);
       const times = el("div"); // of the next trains where they get on
       const slot = el("div");
+      const marks = el("div");
       const [from, wait] = [last, walk]; // when you could board: after the last ride, or from now, plus the walk
-      rides.push({ t, times, slot, first: !from, readyAt: () => Math.max(from || 0, Date.now()) + wait });
+      rides.push({ t, times, slot, first: !from, readyAt: (isHurrying) => Math.max(from || 0, Date.now()) + wait * (isHurrying ? HURRY : 1) });
       last = Date.parse(sd.arrivalTime);
       walk = 0;
       const stops = [t.stopCount && `${t.stopCount} stop${t.stopCount === 1 ? "" : "s"}`, fmtSpan(last - Date.parse(sd.departureTime))].filter(Boolean).join(" · ");
@@ -1277,7 +1383,8 @@
       lastOff = sd.arrivalStop;
       if ((t.transitLine || {}).color) ends.style.setProperty("--line", t.transitLine.color);
       addStep(i, vehicleIcon(t), `${(t.transitLine || {}).nameShort || "Ride"} ${title}`,
-        el("div", {}, linePill(t), ` ${title}`),
+        el("div", {}, trainButton(t, marks, title)),
+        marks,
         ends,
         ticketLink(t),
         slot,
@@ -1320,9 +1427,9 @@
       note || changePrefs ? el("p", { className: "summary note" }, note, changePrefs && " ", changePrefs) : "",
       isHeld && now < 0 && trip.rides.length ? eras.madeToday(trip.rides.map(({ t }) => [rideName(t), (t.transitLine || {}).color, (t.transitLine || {}).textColor])) : "",
       trip.isDrive ? "" : holdBox(trip, goal, isHeld),
-      backup,
+      ...others,
       steps,
-      el("p", { className: "hint note", textContent: !hasRides ? trip.warning : isHeld ? "" : "Tap a station to mark it Preferred or Not preferred." }),
+      el("p", { className: "hint note", textContent: !hasRides ? trip.warning : isHeld ? "" : "Tap a train or a station to mark it Preferred or Not preferred." }),
       el("div", { className: "row" }, editButton, againButton, mapsButton(origin, goal, hasRides ? "transit" : trip.isDrive ? "driving" : "walking")),
     );
     if (isHeld && now < 0 && atStep >= 0 && eras.celebrate()) bestEl.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1390,6 +1497,13 @@
   });
 
   stationMap.setUp({ loadMaps });
+  homeward.setUp({
+    findWays, linePill, fmtSpan, fitLines, walkTo, openWay,
+    retime: (trip, { origin, destination }) => studio.sameAt(trip, { origin, destination: endOf(trip, destination), at: Date.now() / 1000 }),
+    around: (trip, { origin, destination }) => Promise.all([findBefore(trip, origin, endOf(trip, destination)), studio.sameAt(trip, { origin, destination: endOf(trip, destination) }).catch(() => null)]),
+    openNear: () => window.trainLive.openBoard({ getPosition, findTrips, places: [{ ...homeGoal, name: "Home", address: settings.home }, ...destinations] }),
+    openLast: () => showTab(homeTab),
+  });
   hold.setUp({ getFix, timeAgain: studio.timeAgain, isOnScreen: isHeldShown, update: updateHeld, redraw: () => { if (isHeldShown()) showHeld(); } });
 
   // Every option, with the one whose steps are showing highlighted to compare it with the rest.
@@ -1407,7 +1521,7 @@
 
   // Shrink the list's text just enough that every option stays on one line.
   function fitLines() {
-    for (const box of [othersEl, ...bestEl.querySelectorAll(".backup")]) {
+    for (const box of [othersEl, ...bestEl.querySelectorAll(".backup"), ...homeward.ways.querySelectorAll(".way")]) {
       const overflows = () => [...box.querySelectorAll(".lines")].some((l) => l.scrollWidth > l.clientWidth);
       box.classList.remove("tight");
       let size = 100;
@@ -1485,7 +1599,7 @@
   const forInput = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
   function chosenTime() {
-    const at = leaveInput.hidden ? NaN : Date.parse(leaveInput.value);
+    const at = leaveInput.hidden || tab === trainsTab ? NaN : Date.parse(leaveInput.value); // that tab is about now
     return at > Date.now() ? new Date(at) : null;
   }
 
@@ -1516,6 +1630,7 @@
   let lastSearch = 0;
   let searchAgain = null; // { isAsked }, once the search that's going is done
   let turn = 0; // only the newest search may show what it found
+  let ready = null; // what the next search needn't look for, as it was found on the "Next trains" tab
 
   // Trips on the same long-distance train or bus count as one, even when they reach it differently.
   const mainRide = (trip) => trip.rides.map((r) => r.t.stopDetails).reduce((a, b) => (distanceApart(b.departureStop, b.arrivalStop) > distanceApart(a.departureStop, a.arrivalStop) ? b : a));
@@ -1529,6 +1644,60 @@
   function uniqueTrips(trips) {
     const sorted = [...trips].sort((a, b) => a.arriveBy - b.arriveBy || b.leaveBy - a.leaveBy);
     return sorted.filter((t, i) => sorted.findIndex((other) => isSameTrip(other, t)) === i);
+  }
+
+  // Express shortcuts, and the way by World Trade Center
+  const lookFurther = async (trips, origin, destination, p) => (await Promise.all([fasterTrips(trips, destination, p), tripsByWtc(trips, origin, destination, p)])).flat();
+  // Adds their own routes. Google may have found the same trains.
+  function joinOwn(trips, own) {
+    for (const trip of own) {
+      const twin = trips.find((t) => !t.custom && isSameRides(t, trip));
+      if (twin) twin.custom = trip.custom;
+      else trips.push(trip);
+    }
+  }
+  const endOf = (trip, destination) => (trip.custom ? destinationOf(trip.custom.goal) : destination); // their own route may end elsewhere
+
+  // ---- The ways home from the "Next trains" tab ----
+  async function findWays() {
+    const position = await getPosition();
+    if (await isHome(position)) return { isHome: true };
+    const [origin, destination] = [{ location: { latLng: position } }, destinationOf(homeGoal)];
+    const load = async (modes) => (await fetchRoutes(origin, destination, null, modes)).map((r) => toTrip(r)).filter(Boolean);
+    let trips = await load(trainsOnly.checked ? RAIL : null);
+    if (!trips.length && trainsOnly.checked) trips = await load(null);
+    if (!trips.length) {
+      const walk = spots[settings.home] ? await walkThere(origin, destination, { start: position, end: toPoint(spots[settings.home]) }) : null;
+      return { origin, destination, trips, walk, p: { any: false }, options: withWalk([], walk) };
+    }
+    rememberStops(trips);
+    const p = await prefsForTrip(position, trips, true);
+    startedNear = p.source;
+    let walk = null;
+    [trips, walk] = await Promise.all([addPreferredTrips(trips, origin, destination, p), walkThere(origin, destination, p.ends)]);
+    if (!trips.some((t) => t.isLong)) {
+      const [extra, own] = await Promise.all([lookFurther(trips, origin, destination, p), studio.tripsLike(trips, p.ends, { origin, destination, at: Date.now() / 1000 }).catch(() => [])]);
+      trips = [...trips, ...extra];
+      joinOwn(trips, own);
+    }
+    const rank = ranker(trips, p);
+    trips.sort((a, b) => rank(a) - rank(b) || a.arriveBy - b.arriveBy);
+    return { origin, destination, trips, walk, p, options: withWalk(trips, walk) };
+  }
+
+  // One of them with its directions, next to the rest. A long trip is looked up in full, with its companies and tickets.
+  function openWay({ origin, trips, walk, p }, trip) {
+    openTab(homeTab);
+    side = "home";
+    fromInput.value = "";
+    byCar = false;
+    setLeaving(false);
+    drawTravel();
+    near.redraw();
+    drawGoal();
+    window.scrollTo({ top: 0 });
+    if (trips.length && !trips.some((t) => t.isLong)) ready = { origin, trips, walk, p, trip };
+    search(true);
   }
 
   // Where Google thinks a trip starts and ends, and how long it is by car. Null when it can't find the address.
@@ -1684,7 +1853,7 @@
       showHeld();
       return;
     }
-    if (isOffline() || (!isAsked && Date.now() - lostAt < LOST_MS)) {
+    if (!ready && (isOffline() || (!isAsked && Date.now() - lostAt < LOST_MS))) {
       const last = lastFor(goal);
       if (last && lastShown && lastShown.key === last.key) {
         setStatus(isAsked ? "Still no service." : NO_SERVICE);
@@ -1700,6 +1869,8 @@
       searchAgain = { isAsked: isAsked || Boolean(searchAgain && searchAgain.isAsked) };
       return;
     }
+    const known = ready;
+    ready = null;
     const mine = (turn += 1);
     const isStale = () => searchAgain || mine !== turn || goal !== currentGoal(); // changed preferences, tab or place meanwhile
     lastSearch = Date.now();
@@ -1714,8 +1885,8 @@
       drawHeldBar();
     }
     try {
-      if (!fromInput.value.trim()) setStatus("Finding your location…");
-      const origin = await getOrigin();
+      if (!known && !fromInput.value.trim()) setStatus("Finding your location…");
+      const origin = known ? known.origin : await getOrigin();
       const destination = destinationOf(goal);
       if (byCar) {
         setStatus("Checking traffic…");
@@ -1729,7 +1900,8 @@
       }
       setStatus("Checking trains…");
       // Google returns a few trips at a time, so long trips are looked up by each kind of transport.
-      const searches = (trainsOnly.checked ? [RAIL, null, BUS] : [null, RAIL, BUS]).map((modes) => ({ modes, from: chosenTime() }));
+      const from = known ? new Date(Math.max(...known.trips.map((t) => t.leaveBy)) + 60000) : chosenTime();
+      const searches = (trainsOnly.checked ? [RAIL, null, BUS] : [null, RAIL, BUS]).map((modes) => ({ modes, from }));
       const load = async (s) => {
         const found = (await fetchRoutes(origin, destination, s.from, s.modes)).map((r) => toTrip(r)).filter(Boolean);
         s.from = new Date(found.length ? Math.max(...found.map((t) => t.leaveBy)) + 60000 : (s.from || Date.now()).valueOf() + 12 * HOUR); // where later trips continue
@@ -1740,7 +1912,7 @@
       const at = (chosenTime() || Date.now()).valueOf() / 1000;
       const own = goal.route && await studio.timeRoute(goal.route, { origin, destination: destinationOf(goal.route.goal), at });
       if (own && !own.trip) throw new Error(own.problem);
-      let trips = own ? [own.trip] : await load(searches[0]);
+      let trips = known ? [...known.trips] : own ? [own.trip] : await load(searches[0]);
       let widened = "";
       let ends = null;
       let finder = null; // Amtrak, Greyhound and FlixBus from their own timetables
@@ -1776,13 +1948,14 @@
         return;
       }
       rememberStops(trips);
-      const p = await prefsForTrip(origin.location ? origin.location.latLng : trips[0].start, trips, Boolean(goal.home));
+      const p = known ? known.p : await prefsForTrip(origin.location ? origin.location.latLng : trips[0].start, trips, Boolean(goal.home));
       startedNear = p.source;
-      let walk = null;
-      if (!own) [trips, walk] = await Promise.all([addPreferredTrips(trips, origin, destination, p), walkThere(origin, destination, p.ends)]);
+      let walk = known ? known.walk : null;
+      if (!own && !known) [trips, walk] = await Promise.all([addPreferredTrips(trips, origin, destination, p), walkThere(origin, destination, p.ends)]);
       if (isStale()) return;
       const title = goal.home ? "Quickest way home" : `Quickest way to ${goal.name}`;
-      let picked = null; // the option tapped in the list
+      let picked = known ? known.trip : null; // the option tapped in the list
+      if (picked && picked !== walk) trips = [picked, ...trips.filter((t) => t !== picked && !isSameRides(t, picked))];
       const pickTrip = (t) => {
         if (t !== walk && !trips.includes(t)) trips.push(t); // a backup joins the options once it's tapped
         picked = t;
@@ -1797,8 +1970,7 @@
         const missed = Date.parse(boarding(trip).departureTime);
         const isLater = (t) => Boolean(t) && Date.parse(boarding(t).departureTime) > missed;
         const isInReach = (t) => isLater(t) && (t.leaveBy >= missed || boarding(t).departureStop.name === boarding(trip).departureStop.name);
-        const goesTo = trip.custom ? destinationOf(trip.custom.goal) : destination;
-        const again = trip.isLong ? null : await studio.nextAfter(trip, { origin, destination: goesTo }).catch(() => null);
+        const again = trip.isLong ? null : await studio.sameAt(trip, { origin, destination: endOf(trip, destination) }).catch(() => null);
         let options = [...trips.filter(isInReach), ...[again].filter(isLater)];
         if (!options.length && !trip.isLong) options = (await fetchRoutes(origin, destination, new Date(missed + 60000)).catch(() => [])).map((r) => toTrip(r)).filter(isInReach);
         if (!options.length) return null;
@@ -1814,6 +1986,21 @@
         return box;
       };
 
+      // The train before, which only shows while it can be caught
+      const befores = new Map();
+      const beforeFor = (trip) => {
+        const box = el("button", { type: "button", className: "backup", hidden: true });
+        if (isSettled && !befores.has(trip)) befores.set(trip, findBefore(trip, origin, endOf(trip, destination)));
+        if (befores.has(trip)) befores.get(trip).then((before) => {
+          const left = before ? boardsAt(before) - walkTo(before) * HURRY - Date.now() : 0;
+          if (left <= 0) return;
+          box.hidden = false;
+          drawBackup(box, trip, before, pickTrip, nameBefore(before));
+          setTimeout(() => { box.hidden = true; }, left);
+        });
+        return box;
+      };
+
       const show = () => {
         const rank = ranker(trips, p);
         trips.sort((a, b) => rank(a) - rank(b) || a.arriveBy - b.arriveBy);
@@ -1823,7 +2010,7 @@
         const isBest = shown === options[0];
         const far = own && own.farFrom ? `You're too far away to walk to ${own.farFrom}, so this starts there.` : "";
         const notes = [shown.tip, far, isBest && !shown.isWalk && widened, isBest && !own && !shown.isWalk && prefsNote(trips, p, goal)].filter(Boolean).join(" ");
-        renderBest(shown, origin, goal, shown.custom ? `★ ${shown.custom.name}` : !isBest ? "Another option" : shown.isWalk ? "Close enough to walk" : p.any ? "Best for your preferences" : title, notes, p, shown.isWalk ? "" : backupFor(shown));
+        renderBest(shown, origin, goal, shown.custom ? `★ ${shown.custom.name}` : !isBest ? "Another option" : shown.isWalk ? "Close enough to walk" : p.any ? "Best for your preferences" : title, notes, p, ...(shown.isWalk ? [] : [beforeFor(shown), backupFor(shown)]));
         renderOthers(options, shown, pickTrip);
         bestEl.hidden = false;
         moreWays.hidden = !trips.some((t) => t.isLong);
@@ -1851,19 +2038,14 @@
       };
       laterTrips.textContent = "Show later trips";
       show();
-      if (!own) setStatus(finder ? "Checking Amtrak, Greyhound and FlixBus…" : "Checking for express shortcuts…");
-      const lookFurther = async () => (await Promise.all([fasterTrips(trips, destination, p), tripsByWtc(trips, origin, destination, p)])).flat();
-      const [extra, saved] = own ? [[], []] : await Promise.all([
-        finder ? timetabled || finder.next().catch(() => []) : lookFurther(),
+      if (!own && !known) setStatus(finder ? "Checking Amtrak, Greyhound and FlixBus…" : "Checking for express shortcuts…");
+      const [extra, saved] = own || known ? [[], []] : await Promise.all([
+        finder ? timetabled || finder.next().catch(() => []) : lookFurther(trips, origin, destination, p),
         finder ? [] : studio.tripsLike(trips, p.ends, { origin, destination, at }).catch(() => []),
       ]);
       if (isStale()) return;
       if (extra.length && extra !== timetabled) trips = finder ? uniqueTrips([...trips, ...extra]) : [...trips, ...extra];
-      for (const trip of saved) { // Google may have found the same trains
-        const twin = trips.find((t) => !t.custom && isSameRides(t, trip));
-        if (twin) twin.custom = trip.custom;
-        else trips.push(trip);
-      }
+      joinOwn(trips, saved);
       isSettled = true;
       show();
       setStatus(`Updated ${fmtTime(new Date())}`);
