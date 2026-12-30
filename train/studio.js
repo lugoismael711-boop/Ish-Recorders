@@ -248,6 +248,14 @@ window.trainStudio = (() => {
     return next({ rides });
   }
 
+  // A subway or light rail train between two stations, as one of Google's rides.
+  function asTrain({ line, ends, from, to, leave, arrive, stops, scheduled }) {
+    const [nameShort, color, textColor] = data.lines[line];
+    const isRail = data.byId.get(from).feeds.includes("lightrail");
+    const look = { nameShort, color, textColor, agencies: [{ name: isRail ? "NJ Transit Light Rail" : "MTA New York City Transit" }], vehicle: { type: isRail ? "TRAM" : "SUBWAY" } };
+    return asTransit(null, { from: data.byId.get(from), to: data.byId.get(to), leave, arrive, count: stops, ends: (data.byId.get(ends) || {}).name, look, isLive: !scheduled });
+  }
+
   // PATH does say when its next few trains really come. They take as long as Google's.
   let heard = { until: 0 };
   async function onLivePath(ride, ready, t) {
@@ -280,11 +288,8 @@ window.trainStudio = (() => {
     const lines = ride.lines.flatMap((l) => [l, `${l}X`]).filter((l) => data.lines[l]);
     const found = await getStops(`line=${lines}&from=${from.id}&to=${to.id}&at=${at}&first=1`).catch(ifNone);
     if (!found) return null;
-    const [nameShort, color, textColor] = data.lines[found.line];
-    const isRail = from.feeds.includes("lightrail");
-    const look = { nameShort, color, textColor, agencies: [{ name: isRail ? "NJ Transit Light Rail" : "MTA New York City Transit" }], vehicle: { type: isRail ? "TRAM" : "SUBWAY" } };
     return {
-      t: asTransit(ride, { from, to, leave: found.stops[0].at, arrive: found.stops.at(-1).at, count: found.stops.length - 1, ends: (data.byId.get(found.ends) || {}).name, look, isLive: !found.scheduled }),
+      t: asTrain({ ...found, from: from.id, to: to.id, leave: found.stops[0].at, arrive: found.stops.at(-1).at, stops: found.stops.length - 1 }),
       line: found.stops.map((s) => data.byId.get(s.id)).filter(Boolean).map((s) => s.at),
     };
   }
@@ -413,6 +418,78 @@ window.trainStudio = (() => {
     const rides = await ridesOf({ rides: tripRides });
     const { trip } = rides ? await timeRoute(onAnyAlike(rides), { at }) : {};
     return trip ? trip.rides : null;
+  }
+
+  // ---- The trains to choose from for a route that's being travelled ----
+  const AT_STATION = 300; // meters
+  const MOST_CHOICES = 5;
+  const SAME_ARRIVAL = 300; // seconds a train may be off from what was planned
+
+  // The station along a ride closest to a place, before the one it ends at. Null when none is close.
+  function stationAlong(ride, place) {
+    const all = stopsOf(ride);
+    const [on, off] = ["from", "to"].map((which) => all.findIndex((s) => same(s, stopAt(ride, which))));
+    const away = (s) => metersBetween(s.at, place);
+    const [best] = all.slice(on, off).filter((s) => away(s) < AT_STATION).sort((a, b) => away(a) - away(b));
+    return best || null;
+  }
+
+  async function isAlong(t, place) {
+    const [ride] = (await ridesOf({ rides: [{ t }] })) || [];
+    return Boolean(ride) && isTrain(ride) && Boolean(stationAlong(ride, place));
+  }
+
+  // Any train between a ride's two stations, or straight on to where a later ride ends. "count" says how many rides it's for.
+  async function trainsFor(rides, from, at) {
+    const complex = (stop) => [stop.id, ...(isSubway(stop) ? (stop.walks || []).map(([id]) => id).filter((id) => data.byId.has(id)) : [])].slice(0, 8);
+    const isOther = (ride) => !isTrain(ride) || !isSubway(stopAt(ride, "from"));
+    const last = isSubway(from) ? rides.findIndex(isOther) : 1;
+    const ends = rides.slice(0, last < 0 ? rides.length : last).map((ride) => stopAt(ride, "to"));
+    const found = await Promise.all(ends.map((end) => getStops(`all=1&from=${complex(from)}&to=${complex(end)}&at=${Math.ceil(at)}`)));
+    return found.flatMap(({ trains }, i) => trains.filter((r) => data.lines[r.line]).map((r) => ({ t: asTrain(r), count: i + 1, isSameStart: r.from === rides[0].from, isSameEnd: r.to === rides[i].to })));
+  }
+
+  async function pathTrains(ride, t, at) {
+    const { departures } = await fetchLive([stopAt(ride, "from")], true);
+    const { departureTime, arrivalTime } = t.stopDetails;
+    const takes = (Date.parse(arrivalTime) - Date.parse(departureTime)) / 1000;
+    return departures[ride.from].filter((d) => d.at >= at && d.calls.includes(ride.to)).map((d) => ({
+      count: 1, isSameStart: true, isSameEnd: true,
+      t: { ...asTransit(ride, { from: stopAt(ride, "from"), to: stopAt(ride, "to"), leave: d.at, arrive: d.at + takes, count: t.stopCount, ends: d.sign, isLive: true, look: { ...t.transitLine, color: d.color, textColor: data.lines.PATH[2] } }) },
+    }));
+  }
+
+  // The next trains or buses that fit what's left of a trip, from a moment (in seconds) on: { along, options: [{ t, count, isOwn }] }.
+  // place: where they are, if they may be on the first ride already. Then "along" is the station they're at. Null when it can't be told.
+  async function choicesFor(left, at, place) {
+    const rides = await ridesOf({ rides: left.map((t) => ({ t })) });
+    if (!rides) return null;
+    const [ride] = rides;
+    const isPath = isTrain(ride) && ride.lines[0] === "PATH";
+    const start = stopAt(ride, "from");
+    const from = (place && isTrain(ride) && !isPath && stationAlong(ride, place)) || start;
+    const nameOf = (t) => t.transitLine.nameShort || t.transitLine.name;
+    const [leaves, arrives] = ["departureTime", "arrivalTime"].map((which) => (t) => Date.parse(t.stopDetails[which]) / 1000);
+    const options = isTrain(ride) ? await (isPath ? pathTrains(ride, left[0], at) : trainsFor(rides, from, at)) : [];
+    // Buses and railroads one after the other. PATH too, as it only knows its next few.
+    while ((isPath || !isTrain(ride)) && options.length < 3) {
+      const found = await nextRide(ride, options.length ? leaves(options.at(-1).t) + CHANGE_SECONDS : at);
+      if (!found) break;
+      options.push({ t: found.t, count: 1, isSameStart: true, isSameEnd: true });
+    }
+    const offBy = ({ t, count }) => (count === 1 && nameOf(t) === (isTrain(ride) ? looksOf(ride)[0][0] : nameOf(left[0])) ? Math.abs(arrives(t) - arrives(left[0])) : Infinity);
+    const own = options.reduce((a, b) => (offBy(b) <= SAME_ARRIVAL && (!a || offBy(b) < offBy(a)) ? b : a), null);
+    const keyOf = ({ t }) => `${nameOf(t)} ${leaves(t)}`;
+    const wanted = options.filter((o) => o === own || !lent.isLeftOut(nameOf(o.t)));
+    const shown = new Set([...new Set(wanted.sort((a, b) => leaves(a.t) - leaves(b.t)).map(keyOf))].slice(0, MOST_CHOICES).concat(own ? keyOf(own) : []));
+    return {
+      along: same(from, start) ? null : toStop(from),
+      options: wanted.filter((o) => shown.has(keyOf(o))).map((o) => ({ ...o, isOwn: o === own })).map(({ t, count, isOwn, isSameStart, isSameEnd }) => ({
+        count, isOwn,
+        // Google's names for the stations that stay
+        t: { ...t, stopDetails: { ...t.stopDetails, ...(isSameStart && same(from, start) && { departureStop: left[0].stopDetails.departureStop }), ...(isSameEnd && { arrivalStop: left[count - 1].stopDetails.arrivalStop }) } },
+      })),
+    };
   }
 
   // ---- The studio ----
@@ -643,7 +720,7 @@ window.trainStudio = (() => {
   }
 
   return {
-    setUp: (tools) => { lent = tools; }, open, timeRoute, tripsLike, onTrains, sameAt, justBefore, timeAgain, listRoutes, element: studioEl,
+    setUp: (tools) => { lent = tools; }, open, timeRoute, tripsLike, onTrains, sameAt, justBefore, timeAgain, choicesFor, isAlong, listRoutes, element: studioEl,
     count: () => routes.length,
     lastStop: async (route) => { data = await loadStations(); return stopAt(route.rides.at(-1), "to"); },
   };

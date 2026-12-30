@@ -38,6 +38,7 @@ window.trainHold = (() => {
   const current = () => stepsOf(held.trip).findIndex((step, i) => i >= held.done && !isShort(step)); // -1 once they're all done
   const nextRide = () => held.trip.parts.findIndex((p, i) => i >= held.done && p.t);
   const timeOf = (part, which) => Date.parse(part.t.stopDetails[which]);
+  const walkBetween = (parts, from, to) => parts.slice(from, to).reduce((sum, p) => sum + (p.t ? 0 : p.seconds), 0);
 
   function start(key, goal, trip) {
     held = { key, goal, done: 0, seen: 0, trip: unpack({ ...trip, savedAt: undefined }) };
@@ -69,13 +70,8 @@ window.trainHold = (() => {
     return ride && timeOf(ride, "departureTime") <= Date.now() ? ride.t : null;
   }
 
-  // Moves the rides ahead to the next trains or buses. True when it could.
-  async function moveOn() {
-    const { trip, done } = held;
-    const i = nextRide();
-    const before = trip.parts.slice(done, i).reduce((sum, p) => sum + p.seconds, 0); // the walk to it
-    const rides = await lent.timeAgain(trip.parts.slice(i).filter((p) => p.t), Date.now() / 1000 + before).catch(() => null);
-    if (!rides || !held || held.trip !== trip) return false;
+  // A trip with the rides from one of its steps on at other times. rides: the same ones, timed again.
+  function withTimes(trip, i, rides) {
     const next = rides.values();
     const parts = trip.parts.map((p, n) => {
       if (n < i || !p.t) return p;
@@ -84,11 +80,24 @@ window.trainHold = (() => {
       return { ...p, t: { ...p.t, headsign: t.headsign || p.t.headsign, stopCount: t.stopCount || p.t.stopCount, transitLine: t.transitLine, localizedValues: t.localizedValues, stopDetails: { ...p.t.stopDetails, departureTime, arrivalTime } } };
     });
     const last = parts.findLastIndex((p) => p.t);
-    const after = parts.slice(last + 1).reduce((sum, p) => sum + p.seconds, 0);
-    held.trip = unpack({ ...trip, parts, arriveBy: timeOf(parts[last], "arrivalTime") + after * 1000 });
+    return unpack({ ...trip, parts, arriveBy: timeOf(parts[last], "arrivalTime") + walkBetween(parts, last + 1) * 1000 });
+  }
+
+  // Moves the rides ahead to the next trains or buses. True when it could.
+  async function moveOn() {
+    const { trip, done } = held;
+    const i = nextRide();
+    const rides = await lent.timeAgain(trip.parts.slice(i).filter((p) => p.t), Date.now() / 1000 + walkBetween(trip.parts, done, i)).catch(() => null);
+    if (!rides || !held || held.trip !== trip) return false;
+    take({ trip: withTimes(trip, i, rides), done });
+    return true;
+  }
+
+  // Goes on with another version of the trip, as on another train.
+  function take({ trip, done }) {
+    Object.assign(held, { trip, done, seen: Math.max(held.seen, done) });
     store();
     lent.redraw();
-    return true;
   }
 
   // ---- Following along ----
@@ -106,18 +115,20 @@ window.trainHold = (() => {
     return best;
   }
 
+  // Resolves to where they are, or to null when that says nothing about the trip.
   async function locate() {
     const mine = held;
-    if (!mine || (mine.trip.turns || []).length || Date.now() < mine.trip.leaveBy - EARLY_MS) return;
+    if (!mine || (mine.trip.turns || []).length || Date.now() < mine.trip.leaveBy - EARLY_MS) return null;
     locatedAt = Date.now();
     const fix = await lent.getFix().catch(() => null);
-    if (!fix || fix.accuracy > AT_STOP_METERS || held !== mine) return;
+    if (!fix || fix.accuracy > AT_STOP_METERS || held !== mine) return null;
     const { done, isBoarding } = placeAlong(fix);
-    if (!(done > Math.max(held.done, held.seen))) return; // one unchecked by hand stays that way
+    if (!(done > Math.max(held.done, held.seen))) return fix; // one unchecked by hand stays that way
     held.done = held.seen = done;
     store();
     lent.redraw();
     if (isBoarding && timeOf(held.trip.parts[done], "departureTime") < Date.now() - MISSED_MS) moveOn(); // they only just got here
+    return fix;
   }
 
   function refresh() {
@@ -127,5 +138,5 @@ window.trainHold = (() => {
   }
   setInterval(refresh, REFRESH_MS);
 
-  return { setUp: (tools) => { lent = tools; }, get: () => held, isShort, start, end, drop, check, current, gone, moveOn, locate };
+  return { setUp: (tools) => { lent = tools; }, get: () => held, isShort, start, end, drop, check, current, gone, moveOn, locate, nextRide, walkBetween, withTimes, take };
 })();

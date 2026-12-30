@@ -22,7 +22,7 @@ const four=(at)=>{const m=x=>at+x*MIN; return [walk(600),ride("4","#00933c",MTA,
       if(d.travelMode!=="TRANSIT") return r.fulfill({json:{routes:[{duration:"300s",distanceMeters:400,legs:[{startLocation:s167,endLocation:{latLng:HOME}}]}]}});
       if(Math.abs(from-40.7127)<.0004) return r.fulfill({json:{routes:[4,14,24].map(m=>({legs:[{startLocation:wtc,steps:[path2(at+m*MIN),...(d.destination.address?[walk(240),...onward(at+(m+14)*MIN)]:[])]}]}))}});
       r.fulfill({json:{routes:(only||[trip("B",at),four(at)]).map(steps=>({legs:[{startLocation:s167,steps}]}))}});});
-    if(!express) await p.route(/api\/express/,r=>r.fulfill({json:{rides:null}}));
+    if(express!==true) await p.route(/api\/express/,r=>express&&r.request().url().includes(express)?r.fallback():r.fulfill({json:{rides:null}})); // a word: only answers that have it
     await p.goto(url,{waitUntil:"domcontentloaded"}); return {c,p};
   };
   const settled=p=>p.waitForFunction(()=>/^Updated/.test(document.querySelector("#status").textContent));
@@ -34,9 +34,9 @@ const four=(at)=>{const m=x=>at+x*MIN; return [walk(600),ride("4","#00933c",MTA,
       const said=await p.innerText("#wayHome .station:first-of-type .way b"); assert.match(said,/^Home by \d+:\d\d [AP]M$/); assert.match(await text(p,"#wayHome"),/Get on at 167 St, (7|10) min walk/);
       const times=await p.$$eval("#wayHome .soon b",l=>l.map(x=>Date.parse("2026-01-01 "+x.textContent))); assert(times.length>=2); assert(times.every((t,i)=>!i||t>=times[i-1]||times[i-1]-t>6e7),"in order");
       // the other way opens in its place
-      const heads=p.locator("#wayHome .way"); assert.equal(await heads.count(),2); await heads.nth(1).click(); assert.equal(await heads.nth(0).getAttribute("aria-expanded"),"false"); await p.waitForTimeout(1500); await wide(p); await heads.nth(0).click(); await p.waitForTimeout(800);
+      const heads=p.locator("#wayHome .way"); {const all=await heads.allInnerTexts(); assert(all.length===2||all.length===3,"ways: "+all.length); assert.equal(new Set(all).size,all.length,"the same way twice");} await heads.nth(1).click(); assert.equal(await heads.nth(0).getAttribute("aria-expanded"),"false"); await p.waitForTimeout(1500); await wide(p); await heads.nth(0).click(); await p.waitForTimeout(800);
       // a tap opens that very train's directions, at once
-      asked=0; const row=p.locator("#wayHome .soon").last(), [time,home]=[await row.locator("b").innerText(),(await row.locator(".by").innerText()).replace(/^home | ›$/g,"")]; await row.click(); await settled(p); assert.equal(await p.getAttribute("#homeTab","aria-selected"),"true"); const best=await text(p); console.log(W,"OPENED",time,home,"|",best.slice(0,260)); assert(best.includes(`Get on ${time}`),best.slice(0,600)); assert(best.includes(`home by ${home}`)); const others=await p.$$eval("#others .times",l=>l.map(x=>x.textContent)); assert.equal(new Set(others).size,others.length,"twice in the list: "+others); await wide(p); await p.screenshot({path:`${S}/home-opened-${W}.png`,fullPage:true});
+      asked=0; const row=p.locator("#wayHome .soon").last(), [time,home]=[await row.locator("b").innerText(),(await row.locator(".by").innerText()).replace(/^home | ›$/g,"")]; await row.click(); await settled(p); assert.equal(await p.getAttribute("#homeTab","aria-selected"),"true"); const best=await text(p); console.log(W,"OPENED",time,home,"|",best.slice(0,260)); assert(best.includes(`Get on ${time}`),best.slice(0,600)); assert(best.includes(`home by ${home}`)); const others=await p.$$eval("#others button",l=>l.map(x=>x.innerText.replace(/\s*\n+\s*/g," "))); assert.equal(new Set(others).size,others.length,"twice in the list: "+others); await wide(p); await p.screenshot({path:`${S}/home-opened-${W}.png`,fullPage:true});
       // back on that tab it's still there
       await p.click("#trainsTab"); assert.equal(await p.getAttribute("#boardHome","aria-pressed"),"true"); assert(await p.isVisible("#wayHome .way >> nth=0")); await p.click("#boardNear"); assert(await p.isVisible("#nearBoard")); await c.close();
     },
@@ -44,7 +44,7 @@ const four=(at)=>{const m=x=>at+x*MIN; return [walk(600),ride("4","#00933c",MTA,
   Object.assign(parts,{
     // a train that isn't liked: tap it in the directions
     async trains(){
-      only=[(at=>trip("B",at))(Math.ceil(Date.now()/MIN)*MIN)]; const {c,p}=await open(); await settled(p); const lines=()=>p.$$eval("#best .steps .station-name .pill",l=>l.map(x=>x.textContent)), prefs=()=>p.evaluate(()=>JSON.parse(localStorage.getItem("trainhome.prefs")||"{}").base||{});
+      only=[(at=>trip("B",at))(Math.ceil(Date.now()/MIN)*MIN)]; const {c,p}=await open({express:"without"}); await settled(p); const lines=()=>p.$$eval("#best .steps .station-name .pill",l=>l.map(x=>x.textContent)), prefs=()=>p.evaluate(()=>JSON.parse(localStorage.getItem("trainhome.prefs")||"{}").base||{});
       const tap=async(name)=>{await p.locator("#best .station-name:has(.pill)",{hasText:new RegExp(`^(★ |✕ )?${name}`)}).first().click();};
       assert.equal((await lines())[0],"B"); await tap("B"); await p.waitForSelector("#best .instead .pill"); const box=await text(p,"#best .marks"); console.log(W,"CHOICES:",box); assert.match(box,/★ Preferred \| ✕ Not preferred \| Or prefer another that goes there: \| D \| Preferred: trips with it come first/); await wide(p); await p.locator("#best .steps").screenshot({path:`${S}/home-mark-${W}.png`});
       await p.getByRole("button",{name:"✕ Not preferred"}).click(); await settled(p); let now=await lines(); console.log(W,"WITHOUT B:",now.join(" "),"|",(await text(p)).slice(0,200)); assert(!now.includes("B")); assert.equal((await prefs()).avoidLines,"B"); assert.match(await text(p),/Avoiding the B\./); await wide(p); await p.screenshot({path:`${S}/home-without-${W}.png`});

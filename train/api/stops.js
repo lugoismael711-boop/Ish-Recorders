@@ -1,6 +1,7 @@
 /* Every stop on a ride, and what can be caught at each one.
    GET /api/stops?line=1&from=130&to=101&at=1798301880            the stops of the train leaving closest to "at"
                  &first=1 for the first to get there of those leaving after "at", &whole=1 for all of a bus's stops
+   GET /api/stops?all=1&from=A12,D13&to=A24&at=1798301880        every train between subway or light rail stations after "at"
    GET /api/stops?next=127.1798302120,PATH-14S.1798302300         the next trains from each station after each time
    Only stop codes are sent here, never an address or a location. */
 const { get, lightRailRuns, pathDepartures, timetableDay, PATH_LINES } = require("./live");
@@ -11,6 +12,7 @@ const { BUSES, readStopTimes, callsBetween } = require("../lib/stoptimes");
 
 const CLOSE_ENOUGH = 1800; // seconds between the train asked about and the one found
 const LONGEST_WAIT = 5400;
+const MOST_TRAINS = 16;
 const MAX_AHEAD = 60 * 86400;
 const kindOf = (stop) => /^(PATH|LR|NB|MB)-/.exec(stop)?.[1] || "subway";
 
@@ -31,6 +33,25 @@ function stopsBetween(runs, lines, from, to, at, isFirst) {
   if (!best) return null;
   const { run, on, off } = best;
   return { stops: run.calls.slice(on, off + 1).map((c, i) => ({ id: c.stop, at: run.start + (i ? c.arrive : c.leave) })), dir: run.calls[on].dir, line: run.line, ends: run.calls.at(-1).stop, ...(run.id && { scheduled: true }) };
+}
+
+// The next trains between some stations, whichever line they're on, in the order they leave.
+async function trainsBetween(query, now) {
+  const [from, to] = ["from", "to"].map((name) => (query.get(name) || "").split(",").filter((v) => /^[\w-]{1,14}$/.test(v)).slice(0, 8));
+  const at = Number(query.get("at"));
+  const kind = kindOf(from[0]);
+  if (!to.length || !(at > now - 600 && at < now + MAX_AHEAD) || !["subway", "LR"].includes(kind)) return null;
+  const runs = kind === "LR" ? await lightRail(at) : (await subwayRuns(now, at)).runs;
+  const trains = [];
+  for (const run of runs) {
+    const on = run.calls.findIndex((c) => from.includes(c.stop));
+    const off = on < 0 ? -1 : run.calls.findIndex((c, i) => i > on && to.includes(c.stop));
+    if (off < 0) continue;
+    const leave = Math.round(run.start + run.calls[on].leave);
+    if (leave < at || leave > at + LONGEST_WAIT) continue;
+    trains.push({ line: run.line, ends: run.calls.at(-1).stop, from: run.calls[on].stop, to: run.calls[off].stop, leave, arrive: Math.round(run.start + run.calls[off].arrive), stops: off - on, ...(run.id && { scheduled: true }) });
+  }
+  return { trains: trains.sort((a, b) => a.leave - b.leave).slice(0, MOST_TRAINS) };
 }
 
 // PATH shares no timetable, so its stops come without times. "count" tells its two ways to 33rd Street apart.
@@ -118,7 +139,7 @@ module.exports = async (req, res) => {
   const asked = (query.get("next") || "").split(",").map((v) => /^([\w-]{1,14})\.(\d{10})$/.exec(v)).filter(Boolean).map(([, stop, at]) => [stop, Number(at)]).filter(([, at]) => at < now + MAX_AHEAD).slice(0, 150);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   try {
-    const answer = asked.length ? await nextTrains(asked, now) : await ride(query, now);
+    const answer = asked.length ? await nextTrains(asked, now) : await (query.has("all") ? trainsBetween : ride)(query, now);
     if (answer) res.setHeader("Cache-Control", "public, max-age=0, s-maxage=15");
     else res.statusCode = 404;
     return res.end(JSON.stringify(answer || { error: "No such trip found" }));

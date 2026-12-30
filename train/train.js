@@ -73,6 +73,7 @@
   const eras = window.trainEras;
   const stationMap = window.trainStationMap;
   const homeward = window.trainHomeward;
+  const onRoute = window.trainOnRoute;
   const { rideName } = window.trainLive.kit;
 
   // ---- Settings (browser-only storage) ----
@@ -1501,10 +1502,14 @@
     findWays, linePill, fmtSpan, fitLines, walkTo, openWay,
     retime: (trip, { origin, destination }) => studio.sameAt(trip, { origin, destination: endOf(trip, destination), at: Date.now() / 1000 }),
     around: (trip, { origin, destination }) => Promise.all([findBefore(trip, origin, endOf(trip, destination)), studio.sameAt(trip, { origin, destination: endOf(trip, destination) }).catch(() => null)]),
-    openNear: () => window.trainLive.openBoard({ getPosition, findTrips, places: [{ ...homeGoal, name: "Home", address: settings.home }, ...destinations] }),
+    openNear: () => {
+      window.trainLive.openBoard({ getPosition, findTrips, places: [{ ...homeGoal, name: "Home", address: settings.home }, ...destinations] });
+      onRoute.open();
+    },
     openLast: () => showTab(homeTab),
   });
-  hold.setUp({ getFix, timeAgain: studio.timeAgain, isOnScreen: isHeldShown, update: updateHeld, redraw: () => { if (isHeldShown()) showHeld(); } });
+  hold.setUp({ getFix, timeAgain: studio.timeAgain, isOnScreen: isHeldShown, update: updateHeld, redraw: () => (isHeldShown() ? showHeld() : onRoute.changed()) });
+  onRoute.setUp({ choicesFor: studio.choicesFor, isAlong: studio.isAlong, timeAgain: studio.timeAgain, linePill, HURRY });
 
   // Every option, with the one whose steps are showing highlighted to compare it with the rest.
   function renderOthers(trips, shown, onPick) {

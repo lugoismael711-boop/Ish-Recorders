@@ -204,6 +204,23 @@ button.soon { align-items: center; width: 100%; padding: 9px 0; border: 0; borde
 .soon small { display: block; color: var(--text-dim); font-size: 0.82rem; white-space: normal; }
 .soon .by { flex: none; color: var(--text); font-size: clamp(0.8rem, 4vw, 0.95rem); font-weight: 600; }
 .soon + .btn { width: 100%; margin-top: 12px; }
+/* The route they're holding, ride by ride, with the trains that fit */
+.legs { padding: 4px 14px; border-color: var(--ok); }
+.leg { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.leg:first-child { border-top: 0; }
+.leg .pill { flex: none; }
+.leg b { flex: 1; min-width: 0; font-size: clamp(0.86rem, 4.4vw, 1rem); }
+.leg small { color: var(--text-dim); font-size: 0.85rem; white-space: nowrap; }
+.leg::after { content: "⌄"; margin-top: -0.4em; color: var(--text-dim); }
+.leg[aria-expanded="true"]::after { margin: 0.4em 0 0; transform: scaleY(-1); }
+@media (max-width: 359px) { .leg { gap: 7px; } .leg::after { display: none; } }
+.leg + .hint { margin: -4px 0 4px; }
+.soon.pick { gap: clamp(6px, 2.4vw, 10px); }
+.pick .pill { flex: none; }
+.pick b { font-size: clamp(0.98rem, 4.9vw, 1.1rem); }
+.pick > span:nth-child(2) { flex: 1; min-width: 0; }
+.pick:last-child, .pick:has(+ .leg) { border-bottom: 0; }
+.pick[aria-pressed="true"] .by { color: var(--ok); }
 .station .away { color: var(--text-dim); font-size: 0.82rem; font-weight: 500; }
 .fold > summary { padding: 4px 0; font-weight: 600; cursor: pointer; }
 .fold > summary + * { margin-top: 10px; }

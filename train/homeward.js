@@ -22,6 +22,9 @@ window.trainHomeward = (() => {
 
   const boardsAt = (trip) => Date.parse(trip.rides[0].t.stopDetails.departureTime) / 1000;
   const keyOf = (trip) => (trip.isWalk ? "walk" : [trip.rides[0].t.stopDetails.departureStop.name, ...trip.rides.map(({ t }) => (t.transitLine || {}).nameShort || (t.transitLine || {}).name)].join("|"));
+  // Two ways can come down to the same train, lines and time home once those are looked up. One is enough.
+  const looksOf = (trip) => (trip.isWalk ? "walk" : [keyOf(trip), Math.round(boardsAt(trip) / 60), Math.round(trip.arriveBy / 60000)].join("|"));
+  const withoutTwins = (list) => list.filter((way, i) => list.findIndex((other) => looksOf(other.trip) === looksOf(way.trip)) === i);
   const isShown = () => isOn && box.offsetParent !== null && document.visibilityState === "visible";
 
   // ---- Finding them ----
@@ -40,7 +43,7 @@ window.trainHomeward = (() => {
       if (mine !== turn) return;
       for (const way of fresh) Object.assign(way, (({ before, after }) => ({ before, after }))(ways.find((w) => w.key === way.key) || {}));
       found = { ...next, at: Date.now() };
-      ways = fresh;
+      ways = withoutTwins(fresh);
       if (!ways.some((w) => w.key === openKey)) openKey = ways.length ? ways[0].key : "";
     } catch (err) {
       if (mine !== turn) return;
@@ -80,6 +83,8 @@ window.trainHomeward = (() => {
     if (old.length) {
       await Promise.all(old.map((way) => retime(way, found)));
       if (mine !== turn) return;
+      ways = withoutTwins(ways);
+      if (openKey && !ways.some((w) => w.key === openKey)) openKey = ways[0].key;
       look();
     }
     draw();
