@@ -1,4 +1,4 @@
-/* The looks named after Taylor Swift's eras (eras.js). Each sets the app's own colors, so every screen follows.
+/* The looks named after Taylor Swift's eras and Lisa Vanderpump's places (eras.js). Each sets the app's own colors, so every screen follows.
    Everything here is only for them: without one, the app looks as train.css has it. */
 [data-era] {
   --tint: color-mix(in srgb, var(--accent) 11%, var(--surface));
@@ -20,7 +20,13 @@
 [data-era="midnights"] { color-scheme: dark; --bg: #11133a; --sky-end: #1f1f57; --floor: #0a0b22; --surface: #1c1e4d; --surface-2: #292c66; --border: #454992; --text: #f2eeff; --text-dim: #bbb8e2; --accent: #b9a2ff; --on-accent: #170f3b; --ok: #8fe0d0; --warn: #ffc47a; --err: #ff9da6; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Righteous"; --beads: #b9a2ff, #5f7de8, #e8d9a0, #7b4fc4; }
 [data-era="ttpd"] { color-scheme: light; --bg: #eae5db; --sky-end: #e2dccf; --floor: #f3f0e9; --surface: #fdfbf7; --surface-2: #f1ede3; --border: #cdc4b2; --text: #25221d; --text-dim: #5a5448; --accent: #574632; --on-accent: #fff; --ok: #2c6848; --warn: #855008; --err: #a5282f; --display: "Special Elite"; --beads: #8a7a62, #f7f3ea, #3a342b, #c9b795; }
 [data-era="showgirl"] { color-scheme: dark; --bg: #053a38; --sky-end: #064b47; --floor: #032625; --surface: #0a4643; --surface-2: #0d4f4b; --border: #2a807a; --text: #f3fff9; --text-dim: #b0dccf; --accent: #ffa562; --on-accent: #2a1000; --ok: #92f0cb; --warn: #ffd07a; --err: #ffa9a0; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Limelight"; --beads: #ff7a1f, #92f0cb, #ffd98a, #f4513a; }
-html:not([data-era]) :is(.song, .made) { display: none; }
+[data-era="villarosa"] { color-scheme: light; --bg: #fdece3; --sky-end: #fdece3; --floor: #edf1e2; --surface: #fffcf9; --surface-2: #fdeeea; --border: #e8c6a6; --text: #46202c; --text-dim: #775260; --accent: #b02a57; --on-accent: #fff; --ok: #35693a; --warn: #8f530b; --err: #b3202f; --display: "Niconne"; --beads: #ef7d9e, #fff0ee, #d94f7d, #f9b7c6, #a6c79a; }
+[data-era="sur"] { color-scheme: dark; --bg: #240819; --sky-end: #4b1433; --floor: #170411; --surface: #370f27; --surface-2: #4a1735; --border: #7a3459; --text: #fff0ea; --text-dim: #e2b3c4; --accent: #ff8dbf; --on-accent: #33061d; --ok: #f0cb84; --warn: #ffc07a; --err: #ffa39f; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Cinzel Decorative"; --beads: #ff4fa0, #e7bd77, #a01f5e, #ffd9e6; }
+[data-era="pump"] { color-scheme: dark; --bg: #13291e; --sky-end: #1d4530; --floor: #0b1a12; --surface: #1f3a2b; --surface-2: #2a4a38; --border: #4f7a5e; --text: #f6fbf0; --text-dim: #bdd3bd; --accent: #ff9cc3; --on-accent: #38081f; --ok: #c3e08f; --warn: #ffcf86; --err: #ffa9a0; --on-err: #2a0709; --car: #426a50; --door: color-mix(in srgb, #426a50 78%, #000); --display: "Yellowtail"; --beads: #ff5c9e, #b3c9a0, #ffe2a3, #6d9160; }
+[data-era="tomtom"] { color-scheme: dark; --bg: #171b1f; --sky-end: #22282e; --floor: #0d0f12; --surface: #232930; --surface-2: #303840; --border: #5b5a52; --text: #fbf2e2; --text-dim: #cdc2ae; --accent: #eeb35c; --on-accent: #2a1804; --ok: #a7d8b4; --warn: #ffb27a; --err: #ffa9a0; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Metamorphous"; --beads: #c9954e, #f7ead0, #8a5a30, #f0982e; }
+[data-era="dogs"] { color-scheme: light; --bg: #ffe0ec; --sky-end: #ffd6e6; --floor: #fff3f8; --surface: #fffdfe; --surface-2: #ffeaf3; --border: #f3b6d0; --text: #26161f; --text-dim: #6b4c5c; --accent: #c80f63; --on-accent: #fff; --ok: #0b7355; --warn: #96530a; --err: #b3202f; --display: "Leckerli One"; --beads: #ff7db4, #26161f, #fff, #e0116f; }
+[data-era="paris"] { color-scheme: light; --bg: #fbe4d3; --sky-end: #fbe4d3; --floor: #e6e4f3; --surface: #fffbf6; --surface-2: #fbeee5; --border: #dcbfae; --text: #262c55; --text-dim: #5b5a7c; --accent: #35449a; --on-accent: #fff; --ok: #0b7355; --warn: #8f530b; --err: #b3202f; --display: "Parisienne"; --beads: #5566ad, #f3c6b6, #ffe6a8, #b99ac0; }
+html:not([data-era]) :is(.song, .made), html:not([data-kind="taylor"]) .for-taylor, html:not([data-kind="vanderpump"]) .for-vanderpump { display: none; }
 #sky:empty { display: none; }
 
 [data-era], [data-era] body { background: var(--bg); }
@@ -36,7 +42,7 @@ html:not([data-era]) :is(.song, .made) { display: none; }
 #sky p { position: absolute; z-index: 1; inset: auto 0 14px; margin: 0; font: clamp(0.88rem, 4.55vw, 1.12rem)/1.2 var(--display), cursive; white-space: nowrap; }
 .twinkle { animation: twinkle 3.2s ease-in-out infinite; }
 @keyframes twinkle { 50% { opacity: 0.25; } }
-@media (prefers-reduced-motion: reduce) { .twinkle { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .twinkle, .turn, .neon { animation: none !important; } }
 
 [data-era] .card { border-radius: 20px; }
 [data-era] #linePicker [aria-pressed="true"] { border-color: var(--text); }
@@ -96,3 +102,55 @@ html:not([data-era]) :is(.song, .made) { display: none; }
 #looks .check { color: var(--text); font-size: 0.95rem; }
 #looks .check input { width: 22px; height: 22px; accent-color: var(--accent); }
 html:not([data-era]) #looks .bracelet { display: none; }
+
+/* Lisa Vanderpump's places: a neon sign, a reserved table, and glasses that fill up on the way */
+.turn { transform-box: fill-box; transform-origin: center; animation: turn 40s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+.neon { animation: neon 1.1s linear; }
+@keyframes neon { 0%, 14%, 24%, 40% { opacity: 0.15; } 8%, 18%, 34%, 60%, 100% { opacity: 1; } }
+[data-kind="vanderpump"] .hold {
+  gap: 14px; padding: 18px; border-radius: 8px; background: var(--surface-2); outline: 1px solid var(--gold); outline-offset: -7px; -webkit-mask: none; mask: none;
+}
+[data-kind="vanderpump"] { --gold: color-mix(in srgb, #c9954e 78%, var(--text)); }
+[data-kind="vanderpump"] .hold::after { left: 0; top: 0; bottom: 0; right: 0; border: 2px solid var(--gold); border-radius: 8px; pointer-events: none; }
+[data-kind="vanderpump"] .hold:has(:checked) { background: var(--accent); }
+[data-kind="vanderpump"] :is(.tick, .tick:checked) {
+  --heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath d='M3 4H31L18.5 19V28Q18.5 30 24 31H10Q15.5 30 15.5 28V19Z' fill='none' stroke='%23000' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --heart-done: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cmask id='m'%3E%3Cpath d='M3 4H31L18.5 19V28Q18.5 30 24 31H10Q15.5 30 15.5 28V19Z' fill='%23fff' stroke='%23fff' stroke-width='2.5' stroke-linejoin='round'/%3E%3Cpath d='M12.6 8.8l3.4 3.4 5.4-5.4' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='34' height='34' mask='url(%23m)'/%3E%3C/svg%3E");
+}
+[data-kind="vanderpump"] .ends > div::before {
+  left: calc(-0.8em - 16px); width: 12px; background: var(--line);
+  --gem: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath d='M6 .5L11.5 7 6 13.5 .5 7Z' fill-opacity='.55'/%3E%3Cpath d='M6 .5L8.5 7 6 13.5 3.5 7Z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--gem) center top / 12px 14px no-repeat round; mask: var(--gem) center top / 12px 14px no-repeat round;
+}
+[data-kind="vanderpump"] .confetti { width: 13px; height: 13px; border-radius: 80% 10% 80% 30%; } /* rose petals */
+.made .round { height: auto; aspect-ratio: 340 / 92; color: var(--text); }
+[data-era="tomtom"] :is(.best .eyebrow, .card h2, #board h2), [data-era="sur"] :is(.best .eyebrow, .card h2, #board h2) { font-size: 1.18rem; }
+[data-era="tomtom"] .song, [data-era="sur"] .song { font-size: 0.92rem; }
+[data-era="tomtom"] #sky p, [data-era="sur"] #sky p { font-size: clamp(0.76rem, 3.9vw, 0.98rem); }
+[data-era="paris"] :is(.best .eyebrow, .card h2, #board h2), [data-era="villarosa"] :is(.best .eyebrow, .card h2, #board h2) { font-size: 1.6rem; }
+[data-era="paris"] .song, [data-era="villarosa"] .song { font-size: 1.25rem; }
+[data-era="paris"] #sky p, [data-era="villarosa"] #sky p { font-size: 1.28rem; }
+.era-grid [data-key="dogs"] { font-size: clamp(0.7rem, 3.6vw, 0.98rem); }
+.era-grid :is([data-key="villarosa"], [data-key="paris"]) { font-size: clamp(1rem, 5.2vw, 1.3rem); }
+[data-era="sur"] :is(h1, h2, .eyebrow, .song, #sky p, .era-grid button) { font-variant-ligatures: none; }
+.song small { margin-left: 7px; color: var(--text-dim); font: 600 0.8rem/1 Inter, sans-serif; white-space: nowrap; }
+.face { flex: none; width: 1.75em; height: 1.75em; border-radius: 50%; background: color-mix(in srgb, var(--accent) 22%, #fff); object-fit: cover; }
+.face.symbol { fill: none; stroke: #a3174f; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.song .face { width: 30px; height: 30px; vertical-align: middle; }
+#sky p:has(.face) { bottom: 3px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+#sky .face { width: 36px; height: 36px; outline: 2px solid #fff; -webkit-mask: none; mask: none; }
+.servers { display: flex; justify-content: center; margin-bottom: 6px; }
+.servers .face { width: 50px; height: 50px; margin: 0 -4px; outline: 3px solid var(--surface-2); }
+.cast-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.cast-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 9px 4px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-2); color: var(--text); font: 600 0.88rem/1.1 Inter, sans-serif; cursor: pointer; }
+.cast-grid .face { width: 62px; height: 62px; }
+.cast-grid [aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.cast-grid [data-cast="survers"] { grid-column: 2 / -1; order: 2; }
+.cast-grid [data-cast="everyone"] { order: 1; }
+.own .btn { position: relative; cursor: pointer; }
+.own .btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.own .link { margin-left: 10px; }
+.own .hint { margin-top: 8px; }
+

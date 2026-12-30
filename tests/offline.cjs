@@ -63,6 +63,6 @@ const drive=()=>({duration:"2100s",staticDuration:"1900s",distanceMeters:21000,w
       const direct=await c.newPage(); await on(c); const res=await direct.goto(url+"api/live?stops=x"); assert.equal(res.status(),503,"other addresses are left alone");
     },
   };
-  for(const [name,run] of Object.entries(parts)) if(PART==="all"||PART===name) await run();
+  for(const [name,run] of Object.entries(parts)) if(PART==="all"||PART===name) { google="ok"; await run(); } // the one before may have ended without service
   assert.deepEqual(errs,[]); console.log(W,PART,"ALL OK"); process.exit(0);
 })().catch(e=>{console.log(W,PART,"FAILED",e.stack.slice(0,1100));process.exit(1);});
