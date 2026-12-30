@@ -20,7 +20,7 @@ const drive=()=>({duration:"2100s",staticDuration:"1900s",distanceMeters:21000,w
       const d=q.postDataJSON(); if(d.travelMode==="WALK")return r.fulfill({json:{routes:[]}}); if(d.travelMode==="DRIVE")return r.fulfill({json:{routes:[drive()]}}); return r.fulfill({json:{routes:[route(6+shift,40+shift),route(16+shift,50+shift),route(31+shift,65+shift)]}});});
     return c;};
   const open=async c=>{const p=await c.newPage();p.setDefaultTimeout(9000);p.on("pageerror",e=>errs.push(e.message));await p.goto(url,{waitUntil:"domcontentloaded",timeout:12000});return p;};
-  const best=async p=>(await p.innerText("#best")).replace(/\n+/g," | "), status=async p=>(await p.innerText("#status")).replace(/\s*♪ Blank Space$/,""), done=p=>p.waitForFunction(()=>!document.querySelector("#goBtn").disabled&&!document.querySelector("#results").hidden);
+  const best=async p=>(await p.innerText("#best")).replace(/\n+/g," | "), status=async p=>(await p.innerText("#status")).replace(/\s*🍸 Nobody's at the host stand$/u,""), done=p=>p.waitForFunction(()=>!document.querySelector("#goBtn").disabled&&!document.querySelector("#results").hidden);
   const settled=async p=>{await done(p);await p.waitForFunction(()=>/^Updated/.test(document.querySelector("#status").textContent));await p.waitForTimeout(900);};
   const off=async c=>{google="off";await c.setOffline(true);}, on=async c=>{google="ok";await c.setOffline(false);};
   const kept=p=>p.waitForFunction(async()=>navigator.serviceWorker.controller&&(await (await caches.open("app")).match("/"))&&(await (await caches.open("data")).match("/stations.json")));

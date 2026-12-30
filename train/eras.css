@@ -153,4 +153,3 @@ html:not([data-era]) #looks .bracelet { display: none; }
 .own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .own .link { margin-left: 10px; }
 .own .hint { margin-top: 8px; }
-

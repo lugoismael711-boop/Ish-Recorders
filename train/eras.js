@@ -168,7 +168,7 @@ window.trainEras = (() => {
   };
   for (const [key, star] of Object.entries(CAST)) star.key = key;
   const everyone = Object.values(CAST);
-  const favorite = () => CAST[store.get("cast")];
+  const favorite = () => CAST[store.get("cast") || STAR]; // none with "everyone"
   const today = () => { const now = new Date(); return Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000); };
   const castLine = () => { const star = favorite(); return !star ? "The quickest train home, darling" : `${picture(star.key)}<span>${star.line || `Team ${star.name} gets you home`}</span>`; };
 
@@ -250,7 +250,7 @@ window.trainEras = (() => {
   };
   const KEYS = Object.values(KINDS).flatMap((kind) => kind.keys);
   const kindOf = (key) => Object.keys(KINDS).find((kind) => KINDS[kind].keys.includes(key));
-  const MAIN = "lover";
+  const MAIN = "sur", STAR = "scheana"; // until someone picks for themselves
   const PLAIN = "plain";
   const PLAIN_TOP = "#0e1016";
   const HEIGHT = 196;
@@ -410,7 +410,7 @@ window.trainEras = (() => {
       const { key, open: kind, cast, cartoon } = (event.target.closest("button") || event.target).dataset;
       if (kind) show(kind);
       if (cast) {
-        store.set("cast", CAST[cast] ? cast : "");
+        store.set("cast", cast);
         redraw();
       }
       if (cartoon) {

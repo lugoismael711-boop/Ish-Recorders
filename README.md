@@ -64,11 +64,11 @@ from where you are right now, by train, bus, car or on foot.
   by hand, or by being at one of its stations (`hold.js`). It's kept in the browser only.
 - **Where to stand**: under Get off, tap the car (and door) that was closest to the exit or transfer. `spots.js` shows it under
   Get on for the same ride from then on. It's kept in the browser only. Train sizes are listed at the top of that file.
-- **Looks**: two categories in My preferences. Twelve are named after Taylor Swift's eras (Lover is the main one) with a bracelet on
-  top; six after Lisa Vanderpump's places with a neon sign, and a favorite from the cast who comes along with their lines. `eras.css`
-  has the colors and `eras.js` the rest, all drawn by hand: no photos, lyrics or logos, and only lines the cast is known for go in
-  quotation marks. A photo someone puts on a cast member is kept in their browser only. The plain look is `train.css` alone, so
-  anything for the looks stays under `[data-era]`, or `[data-kind]` for one category.
+- **Looks**: two categories in My preferences. Twelve are named after Taylor Swift's eras with a bracelet on top; six after Lisa
+  Vanderpump's places with a neon sign, and a favorite from the cast who comes along with their lines. SUR with Scheana is the main
+  one, until someone picks for themselves. `eras.css` has the colors and `eras.js` the rest, all drawn by hand: no photos, lyrics or
+  logos, and only lines the cast is known for go in quotation marks. A photo someone puts on a cast member is kept in their browser
+  only. The plain look is `train.css` alone, so anything for the looks stays under `[data-era]`, or `[data-kind]` for one category.
 - **Station map**: under a subway station (or PATH in Manhattan) in the directions, its outline, entrances, elevators and escalators on
   the street map (`stationmap.js`), from the MTA's open data. There are no public floor plans.
 - `node build.js` writes the station, bus stop, street and store lists from public data (they aren't committed).
