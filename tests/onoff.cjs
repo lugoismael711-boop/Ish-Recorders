@@ -13,7 +13,7 @@ const rides=()=>[walk(720),ride("D","#eb6800",MTA,"SUBWAY","Coney Island-Stillwe
   const p=await c.newPage();p.setDefaultTimeout(20000);p.on("pageerror",e=>errs.push(e.message));
   await p.route(/^https:/,r=>{const q=r.request();if(!q.url().includes("computeRoutes"))return r.abort();const d=q.postDataJSON();r.fulfill({json:{routes:d.travelMode==="TRANSIT"?[{legs:[{startLocation:s167,steps:rides()}]}]:[]}});});
   await p.goto(url,{waitUntil:"domcontentloaded"}); await p.waitForFunction(()=>/^Updated/.test(document.querySelector("#status").textContent)); await p.waitForSelector("#best .ends .live, #best .ends .timetable"); await p.waitForTimeout(900);
-  const list=await p.$$eval("#best .ends",l=>l.map(x=>x.innerText.replace(/\n+/g," | "))); console.log(W,list.join("\n    ")); assert.equal(list.length,4);
+  const list=await p.$$eval("#best .ends",l=>l.map(x=>x.innerText.replace(/\n+/g," | ").replaceAll(" | Station map",""))); console.log(W,list.join("\n    ")); assert.equal(list.length,4);
   const want=[["167 St","125 St","4 stops · 10 min"],["125 St","Chambers St","7 stops · 21 min"],["★ World Trade Center","★ Exchange Place","1 stop · 3 min"],["★ Exchange Place","MLK Drive","6 stops · 13 min"]];
   list.forEach((t,i)=>{const [on,off,n]=want[i];const m=t.match(/^Get on (\d+:\d\d [AP]M) \| (.+?) \| (?:((?:Live|Timetable): .+?) \| )?(.+?) \| Get off (\d+:\d\d [AP]M) \| (.+?) \| Save where to stand$/);assert(m,t);assert.equal(m[2],on);assert.equal(m[4],n);assert.equal(m[6],off);});
   assert(!/ → /.test(await p.innerText("#best .steps"))); assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0);

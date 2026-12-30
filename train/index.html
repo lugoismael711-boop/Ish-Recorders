@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Train Home</title>
   <meta name="description" content="Find the quickest train home from where you are right now." />
-  <meta name="theme-color" content="#0e1016" />
+  <meta name="theme-color" content="#a9c8fb" />
   <meta name="apple-mobile-web-app-title" content="Train Home" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
@@ -14,13 +14,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="train.css" />
+  <link rel="stylesheet" href="eras.css" />
+  <script src="eras.js"></script>
 </head>
 <body>
   <header class="topbar">
     <h1>🚆 Train Home</h1>
     <button id="editPrefs" class="btn btn-ghost" type="button" hidden>My preferences</button>
     <p class="tagline">The quickest train home from where you are right now.</p>
+    <div id="sky" aria-hidden="true"></div>
   </header>
+  <script>window.trainEras.drawSky();</script>
 
   <main>
     <!-- Setup (shown until a key + home address are saved, or when editing) -->
@@ -140,6 +144,7 @@
     </section>
 
     <!-- Preferences (kept on this phone; never part of a shared setup link) -->
+    <section id="looks" class="card" aria-label="My era" hidden></section>
     <section id="prefs" class="card" hidden>
       <div class="row title">
         <h2>My preferences</h2>
@@ -290,6 +295,7 @@
   <script src="saved.js"></script>
   <script src="spots.js"></script>
   <script src="hold.js"></script>
+  <script src="stationmap.js"></script>
   <script src="train.js"></script>
 </body>
 </html>

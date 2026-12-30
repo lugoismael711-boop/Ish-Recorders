@@ -2,6 +2,7 @@
 node_modules/
 *.log
 train/stations.json
+train/stationmaps.json
 train/hubs.json
 train/atms.json
 train/libraries.json

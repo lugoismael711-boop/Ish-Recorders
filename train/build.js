@@ -1,7 +1,8 @@
 /* Writes stations.json (subway, PATH and light rail stations) hubs.json (Amtrak, Greyhound and FlixBus stops)
    and buses/ (local bus stops, by area) from published timetables, streets/ (for finishing addresses) and atms.json
    from Overture Maps' open data, libraries.json from a federal survey, and shipping.json (UPS, USPS and FedEx) and the
-   opening hours of all of them from the sources in lib/hours.js. Runs on each deploy. */
+   opening hours of all of them from the sources in lib/hours.js, and stationmaps.json from the MTA's open data. Runs on
+   each deploy. */
 const { writeFileSync, mkdirSync } = require("fs");
 const { NJ_TRANSIT, unzip, rows, lineOrder, readLightRail } = require("./lib/timetable");
 const { BUSES, busStopId, tidy, readStopTimes } = require("./lib/stoptimes");
@@ -11,6 +12,7 @@ const { readLibraries } = require("./lib/libraries");
 const { COLLECTED, LIBRARIES, SHIPPERS, readCollected, readMapped, jerseyCity, weeksFor, listStores } = require("./lib/hours");
 const { tidyStreet, tidyTown, stateOf, houseNumber } = require("./lib/streets");
 const { keysOf } = require("./suggest");
+const { SOURCES: STATION_MAPS, readStationMaps } = require("./lib/stationmap");
 const { stampFiles } = require("./lib/version");
 
 const SUBWAY = "https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip";
@@ -203,6 +205,15 @@ async function writeLibraries(hoursOf) {
   console.log(`${libraries.length} public libraries (${year}), ${weeks.filter(Boolean).length} with hours`);
 }
 
+async function writeStationMaps() {
+  const sources = await Promise.all(Object.entries(STATION_MAPS).map(async ([name, url]) => [name, await get(url, (res) => res.json())]));
+  const maps = readStationMaps(Object.fromEntries(sources));
+  const [shapes, doors, lifts] = ["shapes", "doors", "lifts"].map((what) => maps.reduce((sum, m) => sum + m[what].length, 0));
+  if (shapes < 450 || doors < 1800 || lifts < 500) throw new Error(`Too little for the station maps: ${shapes} outlines, ${doors} entrances, ${lifts} elevators and escalators`);
+  writeFileSync(`${__dirname}/stationmaps.json`, JSON.stringify(maps));
+  console.log(`${maps.length} station maps, with ${doors} entrances and ${lifts} elevators and escalators`);
+}
+
 async function main() {
   const [files, lightRail] = [await download(SUBWAY), readLightRail(await download(NJ_TRANSIT))];
 
@@ -249,6 +260,7 @@ async function main() {
   if (stations.length < 500 || lightRail.stations.length < 50) throw new Error(`Only ${stations.length} stations found`);
   writeFileSync(`${__dirname}/stations.json`, JSON.stringify({ lines, order, stations }));
   console.log(`${stations.length} stations`);
+  await writeStationMaps();
 
   const hubs = (await Promise.all(LONG_DISTANCE.map(async (feed) => readStops(await download(feed.url), feed)))).flat();
   if (hubs.length < 1000) throw new Error(`Only ${hubs.length} long-distance stops found`);

@@ -104,7 +104,7 @@ window.trainLive = (() => {
     const kind = alert.delay && !alert.sent && !/delay|suspend/i.test(alert.kind) ? "Delays" : alert.kind.replace(/^PATH\b[ :-]*/, "");
     const sent = alert.sent ? ` · ${clock(alert.sent)}` : "";
     return el("details", { className: alert.delay ? "alert delay" : "alert" },
-      el("summary", { textContent: `${alert.delay ? "⚠️ " : ""}${names.join(", ")}: ${kind}${sent}` }),
+      el("summary", { textContent: `${alert.delay ? "⚠️ " : ""}${names.join(", ")}: ${kind}${sent}` }, alert.delay ? window.trainEras.song("I Knew You Were Trouble", "span") : null),
       el("p", { textContent: alert.text }),
       alert.link ? el("a", { className: "link", href: alert.link, target: "_blank", rel: "noopener", textContent: "Read more at NJ Transit" }) : null);
   }
@@ -570,12 +570,16 @@ window.trainLive = (() => {
   };
   const lineName = (text) => String(text || "").toUpperCase().replace(/^(SUBWAY|LINE) | (LINE|TRAIN)$/g, "").replace(/^([67F])X$/, "$1");
 
+  // What a ride's line goes by: "D", "PATH", "HBLR"...
+  const isOnPath = (t) => /\bpath\b|trans-hudson/i.test(about(t));
+  const rideName = (t) => (isOnPath(t) ? "PATH" : (t.transitLine || {}).nameShort || (t.transitLine || {}).name || "");
+
   // Match one of Google's rides to official stations.
   function identify(t, data) {
     const text = about(t);
     const isLightRail = /light ?rail|\bhblr\b|river ?line/i.test(text);
     if (!isLightRail && (/long island|metro-north|nj transit|amtrak/i.test(text) || /BUS|FERRY/.test(((t.transitLine || {}).vehicle || {}).type))) return null;
-    const isPath = /\bpath\b|trans-hudson/i.test(text);
+    const isPath = isOnPath(t);
     const wanted = lineName((t.transitLine || {}).nameShort);
     const runs = (id) => (isLightRail ? LIGHT_RAIL.includes(id) : isPath ? id === "PATH" : id !== "PATH" && lineName(data.lines[id][0]) === wanted);
     const nearest = (stop) => {
@@ -718,6 +722,6 @@ window.trainLive = (() => {
   setInterval(refresh, REFRESH_MS);
   document.addEventListener("visibilitychange", refresh);
 
-  const kit = { el, pill, clock, metersBetween, signText, loadStations, busStopsAround, fetchTimetable, identify, roughTimes };
+  const kit = { el, pill, clock, metersBetween, signText, loadStations, busStopsAround, fetchTimetable, identify, rideName, roughTimes };
   return { openBoard, followTrip, quickerSubway, kit, headTo: (place) => { heading = place; } };
 })();

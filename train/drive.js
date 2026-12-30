@@ -274,6 +274,7 @@ window.trainDrive = (() => {
       el("div", { className: "eyebrow", textContent: title }),
       el("div", { className: "leave drive" }, `${lent.fmtSpan(drive.seconds * 1000)} · `, el("span", { textContent: `${goal.home ? "home" : "there"} by ${lent.fmtWhen(arrive)}` })),
       el("p", { className: "summary drive" }, `${milesOf(drive.meters)} · ${drive.hasTolls ? "Tolls · " : ""}`, el("span", { className: drive.slower < SLOW_SECONDS ? "" : "slow", textContent: at ? `${traffic}, usually` : traffic })),
+      window.trainEras.song("Getaway Car"),
       note || change ? el("p", { className: "summary note" }, note, change && " ", change) : "",
       roadLine(drive),
       el("div", { className: "two-buttons" }, mapsButton(drive, screen, linkHint), edit),
@@ -472,7 +473,7 @@ window.trainDrive = (() => {
   }
   function drawHint() {
     $("#driveHint").textContent = work && work.stroke && !isBusy ? "This is the closest match to your line. Where it's off, zoom in and draw that part again."
-      : work && work.isFollowed ? "Blue is your route now. If any part is off, zoom in and draw over just that part."
+      : work && work.isFollowed ? "The thick line is your route now. If any part is off, zoom in and draw over just that part."
       : isDrawing ? "Draw along the roads you want, or just the part to change. Two fingers move and zoom the map."
         : "Tap the map to go through that spot. Drag a number to move it.";
   }
@@ -562,8 +563,10 @@ window.trainDrive = (() => {
     await lent.loadMaps();
     const g = window.google.maps;
     if (!work || studioEl.hidden) return;
-    if (!map) {
-      map = new g.Map($("#driveMap"), { disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: "greedy", colorScheme: "DARK" });
+    const { color, mapScheme } = window.trainEras;
+    if (!map || map.scheme !== mapScheme()) { // it can't be changed
+      $("#driveMap").replaceChildren();
+      map = Object.assign(new g.Map($("#driveMap"), { disableDefaultUI: true, zoomControl: true, clickableIcons: false, gestureHandling: "greedy", colorScheme: mapScheme() }), { scheme: mapScheme() });
       map.addListener("click", (event) => { if (!isBusy) addPin({ at: snapped(placeOf(event)) }); });
     }
     for (const thing of drawn) thing.setMap(null);
@@ -572,11 +575,11 @@ window.trainDrive = (() => {
     const { current, original, others } = work;
     if (!current) return;
     const gray = [...new Set([original, ...others])].filter((d) => d !== current && !maps.isSameWay(d.line, current.line));
-    const dot = (at) => new g.Marker({ position: at, map, clickable: false, icon: { path: g.SymbolPath.CIRCLE, scale: 6, fillColor: "#fff", fillOpacity: 1, strokeColor: "#6c8cff", strokeWeight: 3 } });
+    const dot = (at) => new g.Marker({ position: at, map, clickable: false, icon: { path: g.SymbolPath.CIRCLE, scale: 6, fillColor: "#fff", fillOpacity: 1, strokeColor: color("--accent"), strokeWeight: 3 } });
     drawn = [
-      ...gray.map((d) => line(d, "#7d869c", 5, 1)), line(current, "#6c8cff", 6, 2),
+      ...gray.map((d) => line(d, "#7d869c", 5, 1)), line(current, color("--accent"), 6, 2),
       dot(path(current)[0]), dot(path(current).at(-1)),
-      ...(work.stroke ? [new g.Polyline({ path: work.stroke.map(([lat, lng]) => ({ lat, lng })), map, clickable: false, strokeColor: "#ffb454", strokeOpacity: 0.8, strokeWeight: 3, zIndex: 3 })] : []),
+      ...(work.stroke ? [new g.Polyline({ path: work.stroke.map(([lat, lng]) => ({ lat, lng })), map, clickable: false, strokeColor: color("--warn"), strokeOpacity: 0.8, strokeWeight: 3, zIndex: 3 })] : []),
       ...numbered().map((pin, i) => {
         const marker = new g.Marker({ position: { lat: pin.at[0], lng: pin.at[1] }, map, draggable: true, zIndex: 3, label: { text: String(i + 1), color: "#fff", fontWeight: "700" } });
         marker.addListener("dragend", (event) => change({ pins: draft.pins.map((p) => (p === pin ? { at: rounded(snapped(placeOf(event))) } : p)) }));

@@ -182,7 +182,7 @@ window.trainDraw = (() => {
     function paint() {
       clear();
       brush.scale(window.devicePixelRatio, window.devicePixelRatio);
-      Object.assign(brush, { strokeStyle: "#ffb454", lineWidth: 5, lineCap: "round", lineJoin: "round" });
+      Object.assign(brush, { strokeStyle: window.trainEras.color("--warn"), lineWidth: 5, lineCap: "round", lineJoin: "round" });
       brush.beginPath();
       for (const [x, y] of stroke) brush.lineTo(x, y);
       brush.stroke();

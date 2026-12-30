@@ -1,0 +1,98 @@
+/* The looks named after Taylor Swift's eras (eras.js). Each sets the app's own colors, so every screen follows.
+   Everything here is only for them: without one, the app looks as train.css has it. */
+[data-era] {
+  --tint: color-mix(in srgb, var(--accent) 11%, var(--surface));
+  --tint-strong: color-mix(in srgb, var(--accent) 17%, var(--surface));
+  --tint-ok: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  --car: color-mix(in srgb, var(--text) 78%, var(--accent));
+  --door: color-mix(in srgb, var(--car) 86%, #fff);
+  --shadow: 0 8px 26px color-mix(in srgb, var(--text) 9%, transparent);
+}
+[data-era="debut"] { color-scheme: light; --bg: #d5efe8; --sky-end: #d5efe8; --floor: #e9f4e0; --surface: #fbfffd; --surface-2: #e6f5f0; --border: #b0d8cc; --text: #123b36; --text-dim: #42665d; --accent: #0a6d64; --on-accent: #fff; --ok: #27692c; --warn: #8a5208; --err: #b3202f; --display: "Kaushan Script"; --beads: #2fae9f, #7cc68d, #fff3c4, #5aa6d8; }
+[data-era="fearless"] { color-scheme: light; --bg: #fbeecb; --sky-end: #fae3a6; --floor: #fdf6e4; --surface: #fffdf6; --surface-2: #fbf2da; --border: #e4cf96; --text: #43300a; --text-dim: #6d5626; --accent: #855b00; --on-accent: #fff; --ok: #1d6b45; --warn: #964707; --err: #b3202f; --display: "Playball"; --beads: #e0a92b, #fff0b8, #b9791a, #f6d06a; }
+[data-era="speaknow"] { color-scheme: light; --bg: #e8daf6; --sky-end: #e0cbf3; --floor: #f3e4f3; --surface: #fdfaff; --surface-2: #f2e9fb; --border: #d2bdea; --text: #34134e; --text-dim: #63487e; --accent: #7424b0; --on-accent: #fff; --ok: #0b7058; --warn: #8f4f0a; --err: #b3202f; --display: "Lobster Two"; --beads: #8e3fc9, #d5a6f0, #f5d982, #5c2391; }
+[data-era="red"] { color-scheme: dark; --bg: #2a070d; --sky-end: #4a0c17; --floor: #1b0408; --surface: #3a0c15; --surface-2: #4e1420; --border: #75303c; --text: #fff2e9; --text-dim: #e2b4ae; --accent: #ff6b63; --on-accent: #2b0508; --ok: #f2c879; --warn: #ffbe6b; --err: #ff9d96; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Abril Fatface"; --beads: #e02a35, #f2c879, #8d1020, #f4dfc8; }
+[data-era="1989"] { color-scheme: light; --bg: #dceef5; --sky-end: #dceef5; --floor: #f4ead6; --surface: #fffefa; --surface-2: #eaf4f8; --border: #b9d6e3; --text: #17364a; --text-dim: #486779; --accent: #1b6c9f; --on-accent: #fff; --ok: #0b7355; --warn: #8f530b; --err: #b3202f; --display: "Permanent Marker"; --beads: #59a9d6, #f2b8a8, #fff3c4, #2d6f97; }
+[data-era="reputation"] { color-scheme: dark; --bg: #101010; --sky-end: #1d1d1d; --floor: #060606; --surface: #1a1a1a; --surface-2: #292929; --border: #4e4e4e; --text: #f6f6f6; --text-dim: #bdbdbd; --accent: #ededed; --on-accent: #111; --ok: #a5dba0; --warn: #f4c37d; --err: #ffa39b; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Pirata One"; --beads: #1b1b1b, #d9d9d9, #3f8f56, #8b8b8b; }
+[data-era="lover"] { color-scheme: light; --bg: #f7dcee; --sky-end: #f9d3e6; --floor: #d9e4fb; --surface: #fffafd; --surface-2: #fdeaf4; --border: #efc2da; --text: #451c3d; --text-dim: #7a4f70; --accent: #bb1c64; --on-accent: #fff; --ok: #0b7358; --warn: #96530a; --err: #b3202f; --display: "Pacifico"; --beads: #f06aa8, #8fb8f5, #f9d25c, #b79bf0; }
+[data-era="folklore"] { color-scheme: light; --bg: #dfe1dc; --sky-end: #d3d6d1; --floor: #ebe8e1; --surface: #faf9f5; --surface-2: #eceae3; --border: #c9c7bd; --text: #282b28; --text-dim: #585d55; --accent: #4c5f49; --on-accent: #fff; --ok: #2c6a48; --warn: #855008; --err: #a5282f; --display: "IM Fell English"; --beads: #7d8f79, #b9a88a, #e8e4d8, #565c55; }
+[data-era="evermore"] { color-scheme: dark; --bg: #2c1b11; --sky-end: #4d301d; --floor: #1b0f08; --surface: #3a2519; --surface-2: #4a3224; --border: #735440; --text: #fcf1e3; --text-dim: #dcc3a8; --accent: #edaa65; --on-accent: #2b1505; --ok: #c0d5a0; --warn: #ffcf86; --err: #ffb0a2; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Cormorant Upright"; --beads: #c9772f, #f0d3a0, #7d8b4f, #8f4a22; }
+[data-era="midnights"] { color-scheme: dark; --bg: #11133a; --sky-end: #1f1f57; --floor: #0a0b22; --surface: #1c1e4d; --surface-2: #292c66; --border: #454992; --text: #f2eeff; --text-dim: #bbb8e2; --accent: #b9a2ff; --on-accent: #170f3b; --ok: #8fe0d0; --warn: #ffc47a; --err: #ff9da6; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Righteous"; --beads: #b9a2ff, #5f7de8, #e8d9a0, #7b4fc4; }
+[data-era="ttpd"] { color-scheme: light; --bg: #eae5db; --sky-end: #e2dccf; --floor: #f3f0e9; --surface: #fdfbf7; --surface-2: #f1ede3; --border: #cdc4b2; --text: #25221d; --text-dim: #5a5448; --accent: #574632; --on-accent: #fff; --ok: #2c6848; --warn: #855008; --err: #a5282f; --display: "Special Elite"; --beads: #8a7a62, #f7f3ea, #3a342b, #c9b795; }
+[data-era="showgirl"] { color-scheme: dark; --bg: #053a38; --sky-end: #064b47; --floor: #032625; --surface: #0a4643; --surface-2: #0d4f4b; --border: #2a807a; --text: #f3fff9; --text-dim: #b0dccf; --accent: #ffa562; --on-accent: #2a1000; --ok: #92f0cb; --warn: #ffd07a; --err: #ffa9a0; --on-err: #2a0709; --car: var(--border); --door: color-mix(in srgb, var(--border) 78%, #000); --display: "Limelight"; --beads: #ff7a1f, #92f0cb, #ffd98a, #f4513a; }
+html:not([data-era]) :is(.song, .made) { display: none; }
+#sky:empty { display: none; }
+
+[data-era], [data-era] body { background: var(--bg); }
+[data-era] body { background: linear-gradient(var(--sky-end) 200px, var(--bg) 480px, var(--floor)); overflow-x: clip; }
+[data-era] :is(button, input, select, summary, a):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* The top: a sky, with a bracelet across it */
+[data-era] .topbar { display: block; position: relative; max-width: none; padding: 0; overflow: hidden; }
+[data-era] .topbar h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-era] .topbar .btn { position: absolute; z-index: 1; top: 12px; right: max(12px, 50% - 304px); min-height: 36px; padding: 6px 13px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--surface) 88%, transparent); font-size: 0.82rem; }
+[data-era] .tagline { display: none; }
+#sky svg { display: block; width: 100%; height: 196px; -webkit-mask: linear-gradient(#000 72%, #0000); mask: linear-gradient(#000 72%, #0000); }
+#sky p { position: absolute; z-index: 1; inset: auto 0 14px; margin: 0; font: clamp(0.88rem, 4.55vw, 1.12rem)/1.2 var(--display), cursive; white-space: nowrap; }
+.twinkle { animation: twinkle 3.2s ease-in-out infinite; }
+@keyframes twinkle { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .twinkle { animation: none; } }
+
+[data-era] .card { border-radius: 20px; }
+[data-era] #linePicker [aria-pressed="true"] { border-color: var(--text); }
+
+/* Titles in the era's own lettering; times and stations stay plain, to read at a glance */
+[data-era] :is(.best .eyebrow, .card h2, #board h2) { font: 1.4rem/1.3 var(--display), cursive; letter-spacing: 0; text-transform: none; }
+[data-era] .best .eyebrow { color: var(--accent); }
+[data-era="folklore"] :is(.eyebrow, h2, .song, #sky p) { font-style: italic; }
+[data-era] .steps .now .eyebrow { font-size: 1.1rem; }
+
+/* Holding a route: a ticket, stamped once it's held */
+[data-era] .hold {
+  --notches: radial-gradient(circle 8px at 61px 0, #0000 96%, #000), radial-gradient(circle 8px at 61px 100%, #0000 96%, #000);
+  position: relative; gap: 30px; padding: 14px 16px; border: 0; border-radius: 14px; background: var(--tint-strong);
+  -webkit-mask: var(--notches); mask: var(--notches); -webkit-mask-composite: source-in; mask-composite: intersect;
+}
+[data-era] .hold::after { content: ""; position: absolute; left: 60px; top: 13px; bottom: 13px; border-left: 2px dashed color-mix(in srgb, currentColor 45%, transparent); }
+[data-era] .hold input { border-color: var(--accent); background: var(--surface); }
+[data-era] .hold:has(:checked) { background: var(--accent); }
+[data-era] .hold:has(:checked), [data-era] .hold:has(:checked) :is(b, small) { color: var(--on-accent); }
+[data-era] .hold input:checked { border-color: var(--on-accent); background: var(--on-accent); }
+[data-era] .hold input:checked::before { border-color: var(--accent); }
+[data-era] .held-bar { border-color: var(--accent); }
+
+/* Each step is checked off with a heart */
+[data-era] .tick, [data-era] .tick:checked {
+  --heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 32'%3E%3Cpath d='M17 28.5C3 18.5 2.5 10.5 5.5 6.8 8.7 3 14.5 3.5 17 8.5 19.5 3.5 25.3 3 28.5 6.8 31.5 10.5 31 18.5 17 28.5Z' fill='none' stroke='%23000' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --heart-done: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 32'%3E%3Cmask id='m'%3E%3Cpath d='M17 28.5C3 18.5 2.5 10.5 5.5 6.8 8.7 3 14.5 3.5 17 8.5 19.5 3.5 25.3 3 28.5 6.8 31.5 10.5 31 18.5 17 28.5Z' fill='%23fff' stroke='%23fff' stroke-width='2.5'/%3E%3Cpath d='M11 14.5l4.5 4.5 8-8.5' fill='none' stroke='%23000' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Crect width='34' height='32' mask='url(%23m)'/%3E%3C/svg%3E");
+  width: 34px; height: 32px; border: 0; border-radius: 0; background: none;
+}
+[data-era] .tick::before, [data-era] .tick:checked::before { content: ""; width: 34px; height: 32px; margin: 0; border: 0; transform: none; background: var(--text-dim); -webkit-mask: var(--heart) center / contain no-repeat; mask: var(--heart) center / contain no-repeat; }
+[data-era] .tick:checked::before { background: var(--accent); -webkit-mask-image: var(--heart-done); mask-image: var(--heart-done); }
+
+/* The ride itself: beads on a string, in the line's own color */
+[data-era] .ends > div::before { left: calc(-0.8em - 15px); width: 10px; background: radial-gradient(circle at 36% 34%, #ffffffb0 0 1.4px, #0000 2px), radial-gradient(circle, var(--line) 4.2px, #0000 5px); background-size: 10px 10px; }
+[data-era] .ends .end::after { left: calc(-0.8em - 18px); width: 16px; height: 16px; border-width: 4px; }
+
+/* A song title that fits the moment */
+.song { margin: -8px 0 14px; color: var(--accent); font: 1.08rem/1.3 var(--display), cursive; }
+:is(.alert, .status) .song { display: block; margin: 0; }
+.alert.delay ~ .alert.delay .song { display: none; } /* once is enough */
+
+/* Home again: a bracelet from today's rides, and confetti */
+.made { margin: 0 0 16px; padding: 12px 8px 10px; border-radius: 14px; background: var(--surface-2); text-align: center; }
+.made svg { display: block; width: 100%; height: 62px; }
+.confetti { position: fixed; top: -20px; z-index: 7; width: 9px; height: 14px; border-radius: 2px; pointer-events: none; animation: fall linear forwards; }
+@keyframes fall { to { transform: translate(var(--drift), 105vh) rotate(900deg); } }
+
+/* Picking an era and spelling the bracelet, in My preferences */
+#looks { display: grid; gap: 14px; }
+#looks h2 { margin: 0; }
+.era-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.era-grid button { min-height: 62px; padding: 6px 4px; border: 0; border-radius: 14px; font-size: clamp(0.8rem, 4.2vw, 1.05rem); line-height: 1.1; cursor: pointer; }
+.era-grid [data-key="folklore"] { font-style: italic; }
+.era-grid [data-key="plain"] { grid-column: 1 / -1; min-height: 46px; background: #171a23; color: #e8eaf0; font-family: inherit; font-weight: 600; font-size: 0.95rem; }
+.era-grid [aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: 2px; }
+#looks .check { color: var(--text); font-size: 0.95rem; }
+#looks .check input { width: 22px; height: 22px; accent-color: var(--accent); }
+html:not([data-era]) #looks .bracelet { display: none; }

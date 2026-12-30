@@ -64,6 +64,11 @@ from where you are right now, by train, bus, car or on foot.
   by hand, or by being at one of its stations (`hold.js`). It's kept in the browser only.
 - **Where to stand**: under Get off, tap the car (and door) that was closest to the exit or transfer. `spots.js` shows it under
   Get on for the same ride from then on. It's kept in the browser only. Train sizes are listed at the top of that file.
+- **Looks**: twelve named after Taylor Swift's eras, with Lover as the main one, picked in My preferences next to the word on the
+  bracelet. `eras.css` has the colors and `eras.js` the drawings and song titles; no photos, lyrics or logos. The plain look is
+  `train.css` alone, so anything for the eras stays under `[data-era]`.
+- **Station map**: under a subway station (or PATH in Manhattan) in the directions, its outline, entrances, elevators and escalators on
+  the street map (`stationmap.js`), from the MTA's open data. There are no public floor plans.
 - `node build.js` writes the station, bus stop, street and store lists from public data (they aren't committed).
   `highways.json` is made by hand with `node tools/highways.js` when highways change.
 - `node tests/onoff.cjs 393` and the others there check it in a phone-sized browser, with made-up Google answers. They need

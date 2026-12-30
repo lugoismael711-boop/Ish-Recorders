@@ -70,6 +70,9 @@
   const drives = window.trainDrive;
   const saved = window.trainSaved;
   const hold = window.trainHold;
+  const eras = window.trainEras;
+  const stationMap = window.trainStationMap;
+  const { rideName } = window.trainLive.kit;
 
   // ---- Settings (browser-only storage) ----
   const store = {
@@ -89,8 +92,12 @@
     for (const p of [setupEl, finderEl, prefsEl, destinationEdit, studio.element, drives.element]) p.hidden = p !== panel;
     $(".tagline").hidden = panel !== setupEl;
     $("#editPrefs").hidden = panel !== finderEl;
+    $("#looks").hidden = panel !== prefsEl;
     resultsEl.hidden = panel !== finderEl || !hasResults;
-    if (!resultsEl.hidden) fitLines();
+    if (!resultsEl.hidden) {
+      fitLines();
+      if (mapped && !mapEl.hidden) drawRoute(mapped); // the look may have changed
+    }
     drawHeldBar();
   }
 
@@ -213,6 +220,7 @@
 
   function setStatus(msg, isError) {
     statusEl.textContent = msg;
+    if (/no service/i.test(msg)) statusEl.append(eras.song("Blank Space", "span"));
     statusEl.classList.toggle("error", !!isError);
   }
 
@@ -691,6 +699,7 @@
   }
   function openPrefs() {
     showPrefsFor(byCar);
+    eras.drawLooks($("#looks"));
     drives.drawPrefs();
     basePrefs.querySelectorAll("label").forEach((l) => l.remove());
     addPrefInputs(basePrefs, prefs.base);
@@ -1219,6 +1228,7 @@
     const rides = [];
     let walk = 0;
     let last = null;
+    let lastOff = null; // the station they get off at before
     for (const [i, { text, meters }] of (trip.turns || []).entries()) addStep(i, trip.isDrive ? "🚗" : "🚶", text, text, el("div", { className: "sub", textContent: fmtDistance(meters) }));
     for (const [i, p] of (trip.turns || []).length ? [] : trip.parts.entries()) {
       if (p.type === "walk") {
@@ -1254,13 +1264,17 @@
       const spots = window.trainSpots.spotsFor(t, trip.parts.slice(trip.parts.indexOf(p) + 1).find((n) => n.type !== "walk"), goal);
       const endOf = (which, stop, time, spot) => {
         const choices = el("div");
+        const key = `${which}|${sd.departureTime}|${(stop || {}).name}`;
+        const links = [which === "off" && spot, stationMap.linkFor(t, stop, key, which === "on" && lastOff)].filter(Boolean);
         return el("div", { className: "end" },
           el("div", { className: "sub" }, el("b", { textContent: `Get ${which}` }), ` ${time}`),
-          stop && stop.name ? stationButton(stop.name, choices, `${which}|${sd.departureTime}|${stop.name}`) : null,
+          stop && stop.name ? stationButton(stop.name, choices, key) : null,
           choices,
-          spot);
+          which === "on" ? spot : null,
+          links.length ? el("div", { className: "tools" }, ...links) : null);
       };
       const ends = el("div", { className: "ends" }, endOf("on", sd.departureStop, day + dep, spots && spots.on), el("div", {}, times, el("div", { className: "sub", textContent: stops })), endOf("off", sd.arrivalStop, arr, spots && spots.after));
+      lastOff = sd.arrivalStop;
       if ((t.transitLine || {}).color) ends.style.setProperty("--line", t.transitLine.color);
       addStep(i, vehicleIcon(t), `${(t.transitLine || {}).nameShort || "Ride"} ${title}`,
         el("div", {}, linePill(t), ` ${title}`),
@@ -1287,8 +1301,8 @@
       const [first, then, about] = isHeld && now < 0 ? ["You're there", "", "Every step is checked off."]
         : isHeld && (held.done || trip.leaveBy <= Date.now()) ? ["", by[0].toUpperCase() + by.slice(1), isLate ? "That was the plan. Check off where you are." : `${total} to go`]
           : [`${leaveText(trip)} · `, by, `${total} ${hasRides ? "total" : `${trip.isDrive ? "drive" : "walk"} · ${fmtDistance(trip.meters)}`}${trip.fare ? " · " + trip.fare : ""}`];
-      head.replaceChildren(el("div", { className: "leave" }, first, el("span", { textContent: then })), el("p", { className: "summary", textContent: about }));
       const gone = isHeld && now >= 0 && hold.gone();
+      head.replaceChildren(el("div", { className: "leave" }, first, el("span", { textContent: then })), el("p", { className: "summary", textContent: about }), eras.songFor(trip, isHeld ? now : undefined, gone));
       if (!gone || missed.childElementCount) return;
       const next = el("button", { type: "button", className: "link", textContent: `Missed the ${fmtTime(new Date(gone.stopDetails.departureTime), ((gone.localizedValues || {}).departureTime || {}).timeZone)} ${(gone.transitLine || {}).nameShort || "one"}? Move to the next one` });
       next.addEventListener("click", async () => {
@@ -1304,16 +1318,20 @@
       el("div", { className: "eyebrow", textContent: title }),
       head,
       note || changePrefs ? el("p", { className: "summary note" }, note, changePrefs && " ", changePrefs) : "",
+      isHeld && now < 0 && trip.rides.length ? eras.madeToday(trip.rides.map(({ t }) => [rideName(t), (t.transitLine || {}).color, (t.transitLine || {}).textColor])) : "",
       trip.isDrive ? "" : holdBox(trip, goal, isHeld),
       backup,
       steps,
       el("p", { className: "hint note", textContent: !hasRides ? trip.warning : isHeld ? "" : "Tap a station to mark it Preferred or Not preferred." }),
       el("div", { className: "row" }, editButton, againButton, mapsButton(origin, goal, hasRides ? "transit" : trip.isDrive ? "driving" : "walking")),
     );
+    if (isHeld && now < 0 && atStep >= 0 && eras.celebrate()) bestEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    atStep = isHeld ? now : -1;
     window.trainLive.followTrip(isSoon && rides.length ? rides : null); // today's delays say nothing about a later trip
   }
 
   // ---- Holding on to a route while travelling it ----
+  let atStep = -1; // of the held trip when it was drawn, or -1
   let drawHead = () => {}; // brings the top of the card up to date
   let wasSoon = false; // whether the held trip was about to start when it was drawn
   const isHeldShown = () => !resultsEl.hidden && Boolean(bestEl.querySelector(".hold input:checked"));
@@ -1325,6 +1343,7 @@
       if (box.checked) {
         hold.start(keyOf(goal, false), aboutGoal(goal), trip);
         window.trainStops.keep(trip.rides);
+        stationMap.keep();
         showHeld();
       } else {
         hold.end();
@@ -1370,6 +1389,7 @@
     hold.locate();
   });
 
+  stationMap.setUp({ loadMaps });
   hold.setUp({ getFix, timeAgain: studio.timeAgain, isOnScreen: isHeldShown, update: updateHeld, redraw: () => { if (isHeldShown()) showHeld(); } });
 
   // Every option, with the one whose steps are showing highlighted to compare it with the rest.
@@ -1427,8 +1447,10 @@
   let map = null;
   let line = null;
   let mapped = null; // what the map should show
+  let mapColors = ""; // the ones it's drawn in
   async function drawRoute(trip) {
-    const isDrawn = mapped && mapped.lines === trip.lines && !mapEl.hidden;
+    const colors = `${eras.mapScheme()} ${eras.color("--accent")}`;
+    const isDrawn = mapped && mapped.lines === trip.lines && !mapEl.hidden && mapColors === colors;
     mapped = trip;
     if (isDrawn) return;
     if (!trip.lines.length) {
@@ -1445,9 +1467,14 @@
     // Google's own line, or the stops of a ride it didn't plan.
     const path = trip.lines.flatMap((l) => (typeof l === "string" ? g.geometry.encoding.decodePath(l) : l.map(([lat, lng]) => ({ lat, lng }))));
     mapEl.hidden = false;
-    if (!map) map = new g.Map(mapEl, { disableDefaultUI: true, zoomControl: true, colorScheme: "DARK" });
+    const [colorScheme, strokeColor] = colors.split(" ");
+    if (!map || !mapColors.startsWith(colorScheme)) {
+      mapEl.replaceChildren(); // its scheme can't be changed
+      map = new g.Map(mapEl, { disableDefaultUI: true, zoomControl: true, colorScheme });
+    }
+    mapColors = colors;
     if (line) line.setMap(null);
-    line = new g.Polyline({ path, map, strokeColor: "#6c8cff", strokeWeight: 5 });
+    line = new g.Polyline({ path, map, strokeColor, strokeWeight: 5 });
     const bounds = new g.LatLngBounds();
     path.forEach((p) => bounds.extend(p));
     map.fitBounds(bounds, 24);
