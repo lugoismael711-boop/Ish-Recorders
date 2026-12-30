@@ -69,6 +69,7 @@
   const near = window.trainNear;
   const drives = window.trainDrive;
   const saved = window.trainSaved;
+  const hold = window.trainHold;
 
   // ---- Settings (browser-only storage) ----
   const store = {
@@ -90,6 +91,7 @@
     $("#editPrefs").hidden = panel !== finderEl;
     resultsEl.hidden = panel !== finderEl || !hasResults;
     if (!resultsEl.hidden) fitLines();
+    drawHeldBar();
   }
 
   function showSetup(editing) {
@@ -214,11 +216,12 @@
     statusEl.classList.toggle("error", !!isError);
   }
 
-  function getPosition() {
+  const getPosition = () => getFix().then(({ latitude, longitude }) => ({ latitude, longitude }));
+  function getFix() { // with its accuracy, in meters
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) return reject(new Error("Location isn't available in this browser — type a starting point instead."));
       navigator.geolocation.getCurrentPosition(
-        (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
+        (p) => resolve(p.coords),
         () => reject(Object.assign(new Error("Couldn't get your location — allow location access or type a starting point."), { noLocation: true })),
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
       );
@@ -904,6 +907,7 @@
     resultsEl.hidden = true;
     lastSearch = 0;
     setStatus("");
+    drawHeldBar();
   }
 
   function showTab(next, isOpening) {
@@ -1155,6 +1159,7 @@
   }
 
   const LEAVING_SOON = 1.5 * HOUR;
+  const leavesSoon = ({ savedAt, leaveBy }) => !savedAt && leaveBy - Date.now() <= LEAVING_SOON;
   function leaveText({ leaveBy, leaveZone, savedAt }) {
     if (savedAt) return `Leave at ${fmtTime(leaveBy, leaveZone)}`;
     const m = Math.round((leaveBy - Date.now()) / 60000);
@@ -1194,28 +1199,44 @@
   }
 
   function renderBest(trip, origin, goal, title, note, p, backup) {
-    const isSoon = !trip.savedAt && trip.leaveBy - Date.now() <= LEAVING_SOON;
+    const held = hold.get();
+    const isHeld = Boolean(held) && held.trip === trip;
+    const isSoon = leavesSoon(trip);
     const hasRides = !trip.isWalk && !trip.isDrive;
-    const total = fmtSpan(trip.arriveBy - (isSoon ? Date.now() : trip.leaveBy));
     const steps = el("ul", { className: "steps" });
+    const now = isHeld ? hold.current() : 0;
+    const isDone = (i) => isHeld && i < held.done;
+    // A step of the trip. While it's held they can be checked off, and the one they're at stands out.
+    const addStep = (i, icon, name, ...content) => {
+      const step = el("li", {}, el("span", { className: "icon", textContent: icon }), el("div", {}, isHeld && i === now && isSoon ? el("div", { className: "eyebrow", textContent: "Now" }) : null, ...content));
+      steps.append(step);
+      if (!isHeld) return;
+      step.className = isDone(i) ? "done" : i === now ? "now" : "";
+      const tick = el("input", { type: "checkbox", className: "tick", checked: isDone(i), ariaLabel: `Done: ${name}` });
+      tick.addEventListener("change", () => hold.check(i));
+      step.append(tick);
+    };
     const rides = [];
     let walk = 0;
     let last = null;
-    for (const { text, meters } of trip.turns || []) {
-      steps.append(el("li", {}, el("span", { className: "icon", textContent: trip.isDrive ? "🚗" : "🚶" }), el("div", {}, text, el("div", { className: "sub", textContent: fmtDistance(meters) }))));
-    }
-    for (const p of (trip.turns || []).length ? [] : trip.parts) {
+    for (const [i, { text, meters }] of (trip.turns || []).entries()) addStep(i, trip.isDrive ? "🚗" : "🚶", text, text, el("div", { className: "sub", textContent: fmtDistance(meters) }));
+    for (const [i, p] of (trip.turns || []).length ? [] : trip.parts.entries()) {
       if (p.type === "walk") {
-        walk = p.seconds * 1000;
-        if (p.seconds < 30) continue;
-        steps.append(el("li", {}, el("span", { className: "icon", textContent: "🚶" }), `Walk ${mins(p.seconds)} min`));
+        walk = isDone(i) ? 0 : p.seconds * 1000;
+        if (!hold.isShort(p)) addStep(i, "🚶", `Walk ${mins(p.seconds)} min`, `Walk ${mins(p.seconds)} min`);
         continue;
       }
       if (p.type === "drive") {
-        steps.append(el("li", {}, el("span", { className: "icon", textContent: "🚗" }), `About ${fmtSpan(p.seconds * 1000)} by car or taxi (${Math.round(p.meters / 1609)} mi)`));
+        const text = `About ${fmtSpan(p.seconds * 1000)} by car or taxi (${Math.round(p.meters / 1609)} mi)`;
+        addStep(i, "🚗", text, text);
         continue;
       }
       const t = p.t;
+      if (isDone(i)) {
+        const [on, off] = [t.stopDetails.departureStop, t.stopDetails.arrivalStop].map((stop) => (stop || {}).name);
+        addStep(i, vehicleIcon(t), `${on} to ${off}`, linePill(t), ` ${on} → ${off}`);
+        continue;
+      }
       const sd = t.stopDetails || {};
       const lv = t.localizedValues || {};
       const dep = (lv.departureTime && lv.departureTime.time && lv.departureTime.time.text) || fmtTime(new Date(sd.departureTime), lv.departureTime && lv.departureTime.timeZone);
@@ -1224,7 +1245,7 @@
       const times = el("div"); // of the next trains where they get on
       const slot = el("div");
       const [from, wait] = [last, walk]; // when you could board: after the last ride, or from now, plus the walk
-      rides.push({ t, times, slot, first: !from, readyAt: () => (from || Date.now()) + wait });
+      rides.push({ t, times, slot, first: !from, readyAt: () => Math.max(from || 0, Date.now()) + wait });
       last = Date.parse(sd.arrivalTime);
       walk = 0;
       const stops = [t.stopCount && `${t.stopCount} stop${t.stopCount === 1 ? "" : "s"}`, fmtSpan(last - Date.parse(sd.departureTime))].filter(Boolean).join(" · ");
@@ -1241,34 +1262,115 @@
       };
       const ends = el("div", { className: "ends" }, endOf("on", sd.departureStop, day + dep, spots && spots.on), el("div", {}, times, el("div", { className: "sub", textContent: stops })), endOf("off", sd.arrivalStop, arr, spots && spots.after));
       if ((t.transitLine || {}).color) ends.style.setProperty("--line", t.transitLine.color);
-      steps.append(el("li", {},
-        el("span", { className: "icon", textContent: vehicleIcon(t) }),
-        el("div", {},
-          el("div", {}, linePill(t), ` ${title}`),
-          ends,
-          ticketLink(t),
-          slot,
-          window.trainStops.listFor(t, stationButton),
-        ),
-      ));
+      addStep(i, vehicleIcon(t), `${(t.transitLine || {}).nameShort || "Ride"} ${title}`,
+        el("div", {}, linePill(t), ` ${title}`),
+        ends,
+        ticketLink(t),
+        slot,
+        window.trainStops.listFor(t, stationButton));
     }
 
     const changePrefs = p.any && !trip.isWalk ? el("button", { type: "button", className: "link", textContent: "Change preferences" }) : null;
     if (changePrefs) changePrefs.addEventListener("click", openPrefs);
-    const editButton = trip.isLong || trip.savedAt || !hasRides ? null : el("button", { type: "button", className: "btn", textContent: "Edit this route" });
+    const editButton = trip.isLong || trip.savedAt || !hasRides || isHeld ? null : el("button", { type: "button", className: "btn", textContent: "Edit this route" });
     if (editButton) editButton.addEventListener("click", () => editRoute({ trip, route: trip.custom, goal: trip.custom ? trip.custom.goal : goal, origin }));
+    const againButton = isHeld ? el("button", { type: "button", className: "btn", textContent: "New route from here" }) : null;
+    if (againButton) againButton.addEventListener("click", () => search(true));
+
+    const head = el("div");
+    const missed = el("div", { className: "missed", hidden: true });
+    if (isHeld && now >= 0) steps.querySelector(".now > div").append(missed);
+    drawHead = () => {
+      const by = `${goal.home ? "home" : "there"} by ${fmtWhen(trip.arriveBy, trip.arriveZone)}`;
+      const total = fmtSpan(trip.arriveBy - (isSoon ? Date.now() : trip.leaveBy));
+      const isLate = trip.arriveBy <= Date.now();
+      const [first, then, about] = isHeld && now < 0 ? ["You're there", "", "Every step is checked off."]
+        : isHeld && (held.done || trip.leaveBy <= Date.now()) ? ["", by[0].toUpperCase() + by.slice(1), isLate ? "That was the plan. Check off where you are." : `${total} to go`]
+          : [`${leaveText(trip)} · `, by, `${total} ${hasRides ? "total" : `${trip.isDrive ? "drive" : "walk"} · ${fmtDistance(trip.meters)}`}${trip.fare ? " · " + trip.fare : ""}`];
+      head.replaceChildren(el("div", { className: "leave" }, first, el("span", { textContent: then })), el("p", { className: "summary", textContent: about }));
+      const gone = isHeld && now >= 0 && hold.gone();
+      if (!gone || missed.childElementCount) return;
+      const next = el("button", { type: "button", className: "link", textContent: `Missed the ${fmtTime(new Date(gone.stopDetails.departureTime), ((gone.localizedValues || {}).departureTime || {}).timeZone)} ${(gone.transitLine || {}).nameShort || "one"}? Move to the next one` });
+      next.addEventListener("click", async () => {
+        next.disabled = true;
+        if (!(await hold.moveOn())) setStatus("Couldn't find the next one just now. Try again in a minute.", true);
+        next.disabled = false;
+      });
+      missed.append(next);
+      missed.hidden = false;
+    };
+    drawHead();
     bestEl.replaceChildren(
       el("div", { className: "eyebrow", textContent: title }),
-      el("div", { className: "leave" }, `${leaveText(trip)} · `, el("span", { textContent: `${goal.home ? "home" : "there"} by ${fmtWhen(trip.arriveBy, trip.arriveZone)}` })),
-      el("p", { className: "summary", textContent: `${total} ${hasRides ? "total" : `${trip.isDrive ? "drive" : "walk"} · ${fmtDistance(trip.meters)}`}${trip.fare ? " · " + trip.fare : ""}` }),
+      head,
       note || changePrefs ? el("p", { className: "summary note" }, note, changePrefs && " ", changePrefs) : "",
+      trip.isDrive ? "" : holdBox(trip, goal, isHeld),
       backup,
       steps,
-      el("p", { className: "hint note", textContent: !hasRides ? trip.warning : "Tap a station to mark it Preferred or Not preferred." }),
-      el("div", { className: "row" }, editButton, mapsButton(origin, goal, hasRides ? "transit" : trip.isDrive ? "driving" : "walking")),
+      el("p", { className: "hint note", textContent: !hasRides ? trip.warning : isHeld ? "" : "Tap a station to mark it Preferred or Not preferred." }),
+      el("div", { className: "row" }, editButton, againButton, mapsButton(origin, goal, hasRides ? "transit" : trip.isDrive ? "driving" : "walking")),
     );
-    window.trainLive.followTrip(isSoon && hasRides ? rides : null); // today's delays say nothing about a later trip
+    window.trainLive.followTrip(isSoon && rides.length ? rides : null); // today's delays say nothing about a later trip
   }
+
+  // ---- Holding on to a route while travelling it ----
+  let drawHead = () => {}; // brings the top of the card up to date
+  let wasSoon = false; // whether the held trip was about to start when it was drawn
+  const isHeldShown = () => !resultsEl.hidden && Boolean(bestEl.querySelector(".hold input:checked"));
+  const nameHeld = ({ goal }) => `Holding your route ${goal.home ? "home" : `to ${goal.name}`}`;
+
+  function holdBox(trip, goal, isHeld) {
+    const box = el("input", { type: "checkbox", checked: isHeld });
+    box.addEventListener("change", () => {
+      if (box.checked) {
+        hold.start(keyOf(goal, false), aboutGoal(goal), trip);
+        window.trainStops.keep(trip.rides);
+        showHeld();
+      } else {
+        hold.end();
+        clearResults();
+        search();
+      }
+    });
+    return el("label", { className: "hold" }, box, el("span", {},
+      el("b", { textContent: isHeld ? "Holding this route" : "Hold this route" }),
+      el("small", { textContent: isHeld ? "Check off each step as you go. Uncheck to let go." : "Keeps it here for your whole trip, even if you close the app" })));
+  }
+
+  function showHeld() {
+    const { key, goal, trip } = hold.get();
+    opening += 1; // no longer choosing where to go
+    turn += 1; // a search that's still going has nothing to show anymore
+    openGoal({ key, goal, byCar: false });
+    optionsEl.open = false;
+    wasSoon = leavesSoon(trip);
+    renderBest(trip, null, goal, nameHeld({ goal }), "", {}, "");
+    bestEl.hidden = false;
+    othersWrap.hidden = moreWays.hidden = true;
+    revealResults();
+    drawRoute(trip);
+    setStatus(isOffline() ? "No service right now. These are the planned times." : "");
+  }
+
+  // As time passes: only the top changes, until the trip is about to start.
+  function updateHeld() {
+    if (leavesSoon(hold.get().trip) === wasSoon) drawHead();
+    else showHeld();
+  }
+
+  // On the other screens, the way back to it
+  const heldBar = $("#heldBar");
+  function drawHeldBar() {
+    const held = hold.get();
+    heldBar.hidden = !held || isHeldShown();
+    if (held) heldBar.replaceChildren(el("span", { textContent: `✓ ${nameHeld(held)}` }), el("span", { className: "link", textContent: "Show" }));
+  }
+  heldBar.addEventListener("click", () => {
+    showHeld();
+    hold.locate();
+  });
+
+  hold.setUp({ getFix, timeAgain: studio.timeAgain, isOnScreen: isHeldShown, update: updateHeld, redraw: () => { if (isHeldShown()) showHeld(); } });
 
   // Every option, with the one whose steps are showing highlighted to compare it with the rest.
   function renderOthers(trips, shown, onPick) {
@@ -1326,7 +1428,9 @@
   let line = null;
   let mapped = null; // what the map should show
   async function drawRoute(trip) {
+    const isDrawn = mapped && mapped.lines === trip.lines && !mapEl.hidden;
     mapped = trip;
+    if (isDrawn) return;
     if (!trip.lines.length) {
       mapEl.hidden = true; // it may be showing another trip
       return;
@@ -1375,15 +1479,16 @@
     $("#optionsNow").textContent = [at ? fmtDay(at) + fmtTime(at) : "Leave now", from && `From ${from}`, !byCar && !trainsOnly.checked && "Buses too"].filter(Boolean).join(" · ");
   }
   for (const input of [fromInput, leaveInput, trainsOnly]) input.addEventListener("input", drawOptions);
-  leaveNow.addEventListener("click", () => { setLeaving(false); near.refresh(); if (currentGoal()) search(); });
+  leaveNow.addEventListener("click", () => { setLeaving(false); near.refresh(); if (currentGoal()) search(true); });
   leaveLater.addEventListener("click", () => { setLeaving(true); near.refresh(); });
-  leaveInput.addEventListener("change", () => { near.refresh(); if (currentGoal()) search(); });
+  leaveInput.addEventListener("change", () => { near.refresh(); if (currentGoal()) search(true); });
   for (const input of [fromInput, trainsOnly]) input.addEventListener("change", near.refresh);
 
   // ---- Search ----
   const STALE_MS = 2 * 60 * 1000;
   let lastSearch = 0;
-  let searchAgain = false;
+  let searchAgain = null; // { isAsked }, once the search that's going is done
+  let turn = 0; // only the newest search may show what it found
 
   // Trips on the same long-distance train or bus count as one, even when they reach it differently.
   const mainRide = (trip) => trip.rides.map((r) => r.t.stopDetails).reduce((a, b) => (distanceApart(b.departureStop, b.arrivalStop) > distanceApart(a.departureStop, a.arrivalStop) ? b : a));
@@ -1460,12 +1565,14 @@
   let lastShown = null; // the kept one that's on screen
 
   const keyOf = (goal, car) => [goal.home ? settings.home : goal.address, (goal.route || goal.drive || {}).id, car ? "car" : "train"].filter(Boolean).join("|");
+  const aboutGoal = ({ home, name, address, route, drive }) => ({ home, name, address, route, drive });
   function keepLast({ goal, origin, ...options }) {
-    const { home, name, address, route, drive } = goal;
-    saved.keep({ key: keyOf(goal, options.byCar), goal: { home, name, address, route, drive }, from: origin.address, at: Date.now(), ...options });
+    saved.keep({ key: keyOf(goal, options.byCar), goal: aboutGoal(goal), from: origin.address, at: Date.now(), ...options });
   }
   const lastFor = (goal, car = byCar) => saved.latest((e) => e.key === keyOf(goal, car));
   const lastOfAll = () => saved.latest((e) => e.key === keyOf(e.goal, e.byCar)); // not one to an old home address
+
+  const isOnHomeTab = ({ home, address, route, drive }) => !route && !drive && Boolean(home || (usualPlace() && usualPlace().address === address));
 
   // The tab and place a kept route belongs to
   function openGoal({ key, goal, byCar: car }) {
@@ -1473,7 +1580,7 @@
     if (now && keyOf(now, byCar) === key) return;
     const isOwn = goal.route || goal.drive;
     const place = !goal.home && !isOwn && destinations.find((d) => d.address === goal.address);
-    const isFirst = !isOwn && (goal.home || (place && place.usual));
+    const isFirst = isOnHomeTab(goal);
     openTab(isFirst ? homeTab : isOwn ? routesTab : placesTab);
     if (isFirst) side = goal.home ? "home" : "usual";
     else chosen = place || goal;
@@ -1532,6 +1639,7 @@
   window.addEventListener("online", () => {
     lostAt = 0;
     if (lastShown) setStatus("You're back online. Tap Update for new times.");
+    else if (isHeldShown()) setStatus("");
     else if (!hasResults && !goBtn.disabled) {
       lastSearch = 0;
       searchOnOpen(true);
@@ -1543,6 +1651,10 @@
     const goal = currentGoal();
     if (!goal) {
       setStatus("Tap a place to see the way there.");
+      return;
+    }
+    if (!isAsked && hold.get() && hold.get().key === keyOf(goal, byCar)) {
+      showHeld();
       return;
     }
     if (isOffline() || (!isAsked && Date.now() - lostAt < LOST_MS)) {
@@ -1558,10 +1670,11 @@
     }
     watchSlow();
     if (goBtn.disabled) { // already searching: start over once it's done, as preferences may have changed
-      searchAgain = true;
+      searchAgain = { isAsked: isAsked || Boolean(searchAgain && searchAgain.isAsked) };
       return;
     }
-    const isStale = () => searchAgain || goal !== currentGoal(); // changed preferences, tab or place meanwhile
+    const mine = (turn += 1);
+    const isStale = () => searchAgain || mine !== turn || goal !== currentGoal(); // changed preferences, tab or place meanwhile
     lastSearch = Date.now();
     opening += 1; // no longer choosing where to go
     optionsEl.open = false;
@@ -1571,6 +1684,7 @@
       lastShown = null;
       hasResults = false;
       resultsEl.hidden = true;
+      drawHeldBar();
     }
     try {
       if (!fromInput.value.trim()) setStatus("Finding your location…");
@@ -1733,8 +1847,9 @@
       goBtn.disabled = false;
       if (goal !== currentGoal() && !searchAgain && !lastShown) setStatus("");
       if (searchAgain) {
-        searchAgain = false;
-        search();
+        const { isAsked: wasAsked } = searchAgain;
+        searchAgain = null;
+        search(wasAsked);
       }
     }
   }
@@ -1752,7 +1867,15 @@
   // Opening the app shows the way home. Someone who's there already sees the way to their usual place instead.
   // Without service it shows the last route instead, wherever that went. isOpening: the app was just opened, or a tab in it.
   async function searchOnOpen(isOpening = false) {
-    if (document.visibilityState !== "visible" || finderEl.hidden || !currentGoal() || fromInput.value.trim()) return;
+    if (document.visibilityState !== "visible" || finderEl.hidden) return;
+    hold.drop();
+    const held = hold.get();
+    if (held && (isOpening || (tab === homeTab && isOnHomeTab(held.goal)))) {
+      showHeld();
+      hold.locate();
+      return;
+    }
+    if (!currentGoal() || fromInput.value.trim()) return;
     if (Date.now() - lastSearch <= STALE_MS) return;
     const last = () => (isOpening ? lastOfAll() : [homeGoal, usualPlace()].map((goal) => goal && lastFor(goal)).filter(Boolean).sort((a, b) => b.at - a.at)[0]);
     if (tab === homeTab) {
@@ -1788,6 +1911,15 @@
       return;
     }
     if (finderEl.hidden) return;
+    if (isHeldShown()) {
+      hold.drop(); // it may be over by now
+      if (hold.get()) {
+        updateHeld();
+        hold.locate();
+        return;
+      }
+      clearResults();
+    }
     if (Date.now() - leftAt > AWAY_MS) {
       fromInput.value = "";
       byCar = false;

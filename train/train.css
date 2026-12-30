@@ -290,6 +290,30 @@ div.go { cursor: default; }
 .backup.tight .lines { grid-column: 1 / -1; }
 .backup.tight .pill:first-child { margin-left: 0; }
 .backup .pill { flex: none; padding: 0.15em 0.45em; font-size: 0.75em; white-space: nowrap; }
+/* Holding on to a route: the box to check, its steps to check off, and the way back to it */
+.hold { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px; border: 2px solid var(--border); border-radius: 12px; background: var(--surface-2); cursor: pointer; }
+.hold:has(:checked) { border-color: var(--ok); background: rgba(55, 211, 155, 0.12); }
+.hold b, .hold small { display: block; }
+.hold b { color: var(--text); font-size: 1.05rem; }
+.hold small { margin-top: 2px; color: var(--text-dim); font-size: 0.82rem; font-weight: 400; line-height: 1.35; }
+.hold input, .tick { flex: none; display: grid; place-items: center; appearance: none; -webkit-appearance: none; width: 30px; height: 30px; margin: 0; border: 2px solid var(--text-dim); border-radius: 8px; background: none; cursor: pointer; }
+.hold input:checked, .tick:checked { border-color: var(--ok); background: var(--ok); }
+.hold input:checked::before, .tick:checked::before { content: ""; width: 7px; height: 13px; margin-top: -4px; border: solid #0e1016; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.tick { position: relative; margin-left: auto; border-radius: 50%; }
+.tick::after { content: ""; position: absolute; inset: -9px; } /* easier to hit */
+/* In the corner of a ride, so only its first line makes room for it */
+.steps li:has(> .tick) { position: relative; }
+.steps li:has(.ends) > .tick { position: absolute; top: 0; right: 0; }
+.steps .now:has(.ends) > .tick { top: 10px; right: 8px; }
+.steps li:has(.ends):has(> .tick) > div > :first-child, .steps .now > div > .eyebrow + * { padding-right: 42px; }
+.steps .missed { margin-top: 10px; }
+.steps .missed .link { text-align: left; }
+.steps .done { align-items: center; color: var(--text-dim); }
+.steps .now { margin: 0 -10px; padding: 10px 8px; border: 2px solid var(--accent); border-radius: 12px; background: rgba(108, 140, 255, 0.1); }
+.steps .now .eyebrow { color: var(--accent); }
+.held-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 0 0 14px; padding: 10px 12px; border: 2px solid var(--ok); border-radius: 10px; background: rgba(55, 211, 155, 0.12); color: var(--text); font: inherit; font-size: 0.92rem; font-weight: 600; text-align: left; cursor: pointer; }
+.held-bar span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.held-bar .link { flex: none; }
 .steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
 .steps li > div { min-width: 0; overflow-wrap: anywhere; }
 .steps li > div:has(> .ends) { flex: 1; }

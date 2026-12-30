@@ -345,16 +345,26 @@ window.trainStudio = (() => {
     return timed.filter(({ trip, isFar }) => trip && !isFar).map(({ trip }) => trip);
   }
 
+  // Rides as a route where any train of the same color will do, as the 2 or 3.
+  function onAnyAlike(rides) {
+    const alike = (ride) => Object.keys(data.order).filter((l) => data.lines[l][1] === data.lines[ride.lines[0]][1] && data.order[l].length && ["from", "to"].every((which) => serves(l, stopAt(ride, which))));
+    return { rides: rides.map((r) => (isTrain(r) && isSubway(stopAt(r, "from")) ? { ...r, lines: [...new Set([...r.lines, ...alike(r)])] } : r)) };
+  }
+
   // The same rides once a trip's first train or bus has gone, or null.
   async function nextAfter(trip, { origin, destination }) {
     const rides = trip.custom ? trip.custom.rides : await ridesOf(trip);
     if (!rides) return null;
     learnWalks([trip], origin, destination);
-    // Any train of the same color will do, as the 2 or 3.
-    const alike = (ride) => Object.keys(data.order).filter((l) => data.lines[l][1] === data.lines[ride.lines[0]][1] && data.order[l].length && ["from", "to"].every((which) => serves(l, stopAt(ride, which))));
-    const route = { rides: rides.map((r) => (isTrain(r) && isSubway(stopAt(r, "from")) ? { ...r, lines: [...new Set([...r.lines, ...alike(r)])] } : r)) };
-    const { trip: next } = await timeRoute(route, { origin, destination, at: trip.leaveBy / 1000 + CHANGE_SECONDS });
+    const { trip: next } = await timeRoute(onAnyAlike(rides), { origin, destination, at: trip.leaveBy / 1000 + CHANGE_SECONDS });
     return next ? { ...next, custom: trip.custom } : null;
+  }
+
+  // Some of a trip's rides for someone at the first one's station at a moment (in seconds), or null.
+  async function timeAgain(tripRides, at) {
+    const rides = await ridesOf({ rides: tripRides });
+    const { trip } = rides ? await timeRoute(onAnyAlike(rides), { at }) : {};
+    return trip ? trip.rides : null;
   }
 
   // ---- The studio ----
@@ -585,7 +595,7 @@ window.trainStudio = (() => {
   }
 
   return {
-    setUp: (tools) => { lent = tools; }, open, timeRoute, tripsLike, nextAfter, listRoutes, element: studioEl,
+    setUp: (tools) => { lent = tools; }, open, timeRoute, tripsLike, nextAfter, timeAgain, listRoutes, element: studioEl,
     count: () => routes.length,
     lastStop: async (route) => { data = await loadStations(); return stopAt(route.rides.at(-1), "to"); },
   };
