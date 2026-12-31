@@ -51,8 +51,13 @@ const four=(at)=>{const m=x=>at+x*MIN; return [walk(600),ride("4","#00933c",MTA,
       // the one with the B is still there to compare, and tapping it again there takes the mark away
       await p.locator("#others button",{has:p.locator(".pill",{hasText:/^B$/})}).first().click(); await tap("B"); assert.equal(await p.getByRole("button",{name:"✕ Not preferred"}).getAttribute("aria-pressed"),"true"); await p.getByRole("button",{name:"✕ Not preferred"}).click(); await settled(p); assert.equal((await prefs()).avoidLines,""); assert.equal((await lines())[0],"B");
       // preferring another one that goes there
-      await tap("B"); await p.getByRole("button",{name:"Prefer the D"}).click(); await settled(p); now=await lines(); console.log(W,"PREFER D:",now.join(" ")); assert.equal((await prefs()).lines,"D"); assert(now.includes("D"),now.join()); await p.screenshot({path:`${S}/home-prefer-${W}.png`});
-      await tap("D"); assert.equal(await p.getByRole("button",{name:"★ Preferred"}).getAttribute("aria-pressed"),"true"); await p.getByRole("button",{name:"★ Preferred"}).click(); await settled(p); assert.equal((await prefs()).lines,"");
+      await tap("B"); await p.getByRole("button",{name:"Prefer the D"}).click(); await settled(p); now=await lines(); console.log(W,"PREFER D:",now.join(" ")); assert.equal((await prefs()).lines,"D"); await p.screenshot({path:`${S}/home-prefer-${W}.png`});
+      // in the rush the D runs past 167 St: then the B stays, and it says why
+      const {trains}=await p.evaluate(()=>fetch(`api/stops?all=1&from=D10&to=A15&at=${Math.round(Date.now()/1000)}`).then(r=>r.json())), soon=trains.some(t=>t.line==="D"&&t.leave>Date.now()/1000+600&&t.leave<Date.now()/1000+2400); console.log(W,"A D within 40 min:",soon);
+      if(soon) assert(now.includes("D"),now.join()); if(!now.includes("D")) assert.match(await text(p),/No trip fits all your preferences right now/);
+      if(now.includes("D")){ await tap("D"); assert.equal(await p.getByRole("button",{name:"★ Preferred"}).getAttribute("aria-pressed"),"true"); await p.getByRole("button",{name:"★ Preferred"}).click(); }
+      else { await tap("B"); assert.equal(await p.getByRole("button",{name:"Prefer the D"}).getAttribute("aria-pressed"),"true"); await p.getByRole("button",{name:"Prefer the D"}).click(); }
+      await settled(p); assert.equal((await prefs()).lines,"");
       // no way around it: the closest is shown, and says so
       await tap("PATH"); await p.waitForTimeout(300); assert.equal(await p.locator("#best .instead .pill").count(),0); await p.getByRole("button",{name:"✕ Not preferred"}).click(); await settled(p); assert.match(await text(p),/No trip fits all your preferences right now/); await tap("PATH"); await p.getByRole("button",{name:"✕ Not preferred"}).click(); await settled(p);
       // while holding a route it stays, and says when the mark counts

@@ -1,5 +1,6 @@
 /* Every stop on a ride, and what can be caught at each one.
    GET /api/stops?line=1&from=130&to=101&at=1798301880            the stops of the train leaving closest to "at"
+                 &run=20261231_043050_4..N for that very train, &seen=B06.1798302300 for the one that was at this stop then
                  &first=1 for the first to get there of those leaving after "at", &whole=1 for all of a bus's stops
    GET /api/stops?all=1&from=A12,D13&to=A24&at=1798301880        every train between subway or light rail stations after "at"
    GET /api/stops?next=127.1798302120,PATH-14S.1798302300         the next trains from each station after each time
@@ -18,21 +19,29 @@ const kindOf = (stop) => /^(PATH|LR|NB|MB)-/.exec(stop)?.[1] || "subway";
 
 const lightRail = async (at) => (await lightRailRuns(at)).map(({ line, dir, start, calls }) => ({ line, start, id: "timetable", calls: calls.map((c) => ({ stop: c.stop, dir, arrive: c.seconds, leave: c.seconds })) }));
 
-function stopsBetween(runs, lines, from, to, at, isFirst) {
+const keyOf = (run) => run.key || (run.date && `${run.date}_${run.id}`); // the same for a train in the timetable and in the feed
+
+// key: only that train. seen: [stop, time], for the train that was there then.
+function stopsBetween(runs, lines, from, to, at, now, { isFirst, key, seen }) {
   let best = null;
   for (const run of runs) {
-    if (!lines.includes(run.line)) continue;
-    const on = run.calls.findIndex((c) => c.stop === from);
-    const off = on < 0 ? -1 : run.calls.findIndex((c, i) => i > on && c.stop === to);
+    if (!lines.includes(run.line) || (key && keyOf(run) !== key)) continue;
+    const calls = [...(run.before || []), ...run.calls];
+    const on = calls.findIndex((c) => c.stop === from);
+    const off = on < 0 ? -1 : calls.findIndex((c, i) => i > on && c.stop === to);
     if (off < 0) continue;
-    const wait = run.start + run.calls[on].leave - at;
-    if (isFirst ? wait < 0 || wait > LONGEST_WAIT : Math.abs(wait) >= CLOSE_ENOUGH) continue;
-    const score = isFirst ? run.start + run.calls[off].arrive : Math.abs(wait);
-    if (!best || score < best.score) best = { score, run, on, off };
+    const there = seen ? calls.findIndex((c, i) => i >= on && i <= off && c.stop === seen[0]) : on;
+    if (there < 0) continue;
+    const wait = run.start + calls[there].leave - (seen ? seen[1] : at);
+    if (isFirst ? wait < 0 || wait > LONGEST_WAIT : !key && Math.abs(wait) >= CLOSE_ENOUGH) continue;
+    const score = isFirst ? run.start + calls[off].arrive : Math.abs(wait);
+    if (!best || score < best.score) best = { score, run, calls, on, off };
   }
   if (!best) return null;
-  const { run, on, off } = best;
-  return { stops: run.calls.slice(on, off + 1).map((c, i) => ({ id: c.stop, at: run.start + (i ? c.arrive : c.leave) })), dir: run.calls[on].dir, line: run.line, ends: run.calls.at(-1).stop, ...(run.id && { scheduled: true }) };
+  const { run, calls, on, off } = best;
+  const behind = run.before ? run.before.length : calls.length; // the rest is still to come, also when it should have been there by now
+  const stops = calls.map((c, i) => ({ id: c.stop, at: Math.max(run.start + (i > on ? c.arrive : c.leave), i < behind ? 0 : Math.ceil(now)) }));
+  return { stops: stops.slice(on, off + 1), dir: calls[on].dir, line: run.line, ends: calls.at(-1).stop, ...(keyOf(run) && { run: keyOf(run) }), ...(run.id && { scheduled: true }) };
 }
 
 // The next trains between some stations, whichever line they're on, in the order they leave.
@@ -76,6 +85,9 @@ async function busStops(line, from, to, at, feeds, options) {
   return null;
 }
 
+// "127.1798302120,PATH-14S.1798302300" as [stop, time] each.
+const readAsked = (text) => (text || "").split(",").map((v) => /^([\w-]{1,14})\.(\d{10})$/.exec(v)).filter(Boolean).map(([, stop, at]) => [stop, Number(at)]);
+
 async function ride(query, now) {
   const list = (name) => (query.get(name) || "").split(",").filter((v) => /^[\w-]{1,14}$/.test(v)).slice(0, 8);
   const [lines, from, to, at] = [list("line"), list("from"), list("to"), Number(query.get("at"))];
@@ -83,11 +95,12 @@ async function ride(query, now) {
   const kind = kindOf(from[0]);
   const isFirst = query.has("first");
   if (kind === "PATH") return pathStops(from[0], to[0], Number(query.get("count")));
-  if (kind === "LR") return stopsBetween(await lightRail(at), lines, from[0], to[0], at, isFirst);
+  const which = { isFirst, key: (/^\d{8}_[\w.]{1,24}$/.exec(query.get("run")) || [])[0], seen: readAsked(query.get("seen"))[0] };
+  if (kind === "LR") return stopsBetween(await lightRail(at), lines, from[0], to[0], at, now, which);
   if (kind !== "subway") return busStops(lines[0], from, to, at, list("feeds"), { isFirst, isWhole: query.has("whole") });
   const subway = await subwayRuns(now, at);
-  const found = stopsBetween(subway.runs, lines, from[0], to[0], at, isFirst);
-  if (!found || isFirst) return found;
+  const found = stopsBetween(subway.runs, lines, from[0], to[0], at, now, which);
+  if (!found || isFirst || found.stops[0].at < now) return found; // nothing is faster than the train they're on
   const plan = quickest(subway, new Map([[from[0], 0]]), new Map([[to[0], 0]]), found.stops[0].at);
   const saves = plan && plan.length > 1 ? found.stops.at(-1).at - plan.at(-1).arrive : 0;
   return { ...found, ...(saves >= 60 && { faster: { saves, rides: plan } }) };
@@ -136,7 +149,7 @@ async function nextTrains(asked, now) {
 module.exports = async (req, res) => {
   const query = new URL(req.url, "http://localhost").searchParams;
   const now = Date.now() / 1000;
-  const asked = (query.get("next") || "").split(",").map((v) => /^([\w-]{1,14})\.(\d{10})$/.exec(v)).filter(Boolean).map(([, stop, at]) => [stop, Number(at)]).filter(([, at]) => at < now + MAX_AHEAD).slice(0, 150);
+  const asked = readAsked(query.get("next")).filter(([, at]) => at < now + MAX_AHEAD).slice(0, 150);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   try {
     const answer = asked.length ? await nextTrains(asked, now) : await (query.has("all") ? trainsBetween : ride)(query, now);

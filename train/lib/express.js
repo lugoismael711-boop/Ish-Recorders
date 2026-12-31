@@ -3,6 +3,8 @@ const { rows, readCalendar } = require("./timetable");
 
 const MAX_RIDES = 3;
 const HOURS_AHEAD = 4;
+const LATEST = 3600; // seconds; a train running late is still on its way after its planned end
+const GONE = 60; // seconds; a stop behind a train was at least this long ago
 const SAME_WAY_CHANGE = 60; // seconds to change between trains going the same way, usually across the platform
 const WORTH_CHANGING = 60; // each extra change must save at least this many seconds
 const shortId = (id) => id.replace(/(\.[NS]).*$/, "$1"); // feeds and timetable spell the rest differently
@@ -36,7 +38,7 @@ function readSubwayDays(files, days, now) {
     if (!calls.length) continue;
     calls.sort((a, b) => a.order - b.order);
     for (const { date, start } of starts) {
-      if (start + calls.at(-1).arrive > now && start + calls[0].leave < now + HOURS_AHEAD * 3600) runs.push({ id, date, line, start, calls });
+      if (start + calls.at(-1).arrive > now - LATEST && start + calls[0].leave < now + HOURS_AHEAD * 3600) runs.push({ id, date, line, start, calls });
     }
   }
   const walks = new Map();
@@ -46,10 +48,26 @@ function readSubwayDays(files, days, now) {
 
 // Swap in live times. The live feed lists every train now running, and some about to start.
 // lines: those with a working feed; without one, the timetable stands.
+// The feed leaves out the stops a train has been to, so those come from the timetable, as "before".
 function withLiveTimes(runs, live, lines, now) {
-  const isLive = new Set(live.map((t) => `${t.date} ${shortId(t.id)}`));
-  const planned = runs.filter((r) => !lines.has(r.line) || (r.start + r.calls[0].leave > now && !isLive.has(`${r.date} ${r.id}`)));
-  return planned.concat(live.filter((t) => t.calls.length > 1).map(({ line, calls }) => ({ line, start: 0, calls: calls.map((c) => ({ stop: c.stop, dir: c.dir, arrive: c.at, leave: c.at })) })));
+  const keyOf = ({ date, id }) => `${date}_${shortId(id)}`;
+  const isLive = new Set(live.map(keyOf));
+  const byKey = new Map(runs.map((r) => [keyOf(r), r]));
+  const planned = runs.filter((r) => !lines.has(r.line) || (r.start + r.calls[0].leave > now && !isLive.has(keyOf(r))));
+  return planned.concat(live.filter((t) => t.calls.length).map((t) => ({
+    line: t.line, start: 0, key: keyOf(t), before: stopsBefore(t, byKey.get(keyOf(t)), now), calls: t.calls.map((c) => ({ stop: c.stop, dir: c.dir, arrive: c.at, leave: c.at })),
+  })).filter(({ before, calls }) => before.length + calls.length > 1));
+}
+
+// Where a train has been, at about the times it was there: as planned, moved by how late it is now.
+function stopsBefore({ calls }, plan, now) {
+  const i = plan ? plan.calls.findIndex((c) => c.stop === calls[0].stop) : 0;
+  if (i < 1 || !calls[0].at) return [];
+  const late = calls[0].at - plan.start - plan.calls[i].arrive;
+  return plan.calls.slice(0, i).map(({ stop, dir, arrive, leave }) => {
+    const [there, gone] = [arrive, leave].map((time) => Math.min(Math.round(plan.start + time + late), Math.floor(now) - GONE));
+    return { stop, dir, arrive: there, leave: gone };
+  });
 }
 
 // Best arrivals with one ride, then two, then three. Returns the rides of the plan worth taking, or null.

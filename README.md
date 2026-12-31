@@ -65,7 +65,9 @@ from where you are right now, by train, bus, car or on foot.
 - **Without service** the app still opens and shows the last route. `saved.js` keeps the last one to each of five places
   for a week, in the browser only; `sw.js` keeps the app itself.
 - **Hold this route** keeps a trip on screen, also after the app was closed, until it's unchecked or over. Its steps are checked off
-  by hand, or by being at one of its stations (`hold.js`). It's kept in the browser only.
+  by hand, or by being at one of its stations (`hold.js`). It's kept in the browser only. In **All stops and transfers** the stop
+  they're at, or get to next, stands out: by their location, or without one by where their train is (`stops.js`). The live feed
+  leaves out the stops a train has been to, so `lib/express.js` adds those from the timetable, to keep following the same train.
 - **Trains on your route**: while a route is held, Next trains starts with the trains that fit what's left of it, also from a station along
   the way, and when each gets you there. Tapping one puts it in the route and moves the rides after it (`onroute.js`).
 - **Where to stand**: under Get off, tap the car (and door) that was closest to the exit or transfer. `spots.js` shows it under

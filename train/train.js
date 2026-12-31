@@ -232,7 +232,7 @@
     return new Promise((resolve, reject) => {
       if (!navigator.geolocation) return reject(new Error("Location isn't available in this browser — type a starting point instead."));
       navigator.geolocation.getCurrentPosition(
-        (p) => resolve(p.coords),
+        ({ coords: { latitude, longitude, accuracy }, timestamp }) => resolve({ latitude, longitude, accuracy, time: timestamp || Date.now() }),
         () => reject(Object.assign(new Error("Couldn't get your location — allow location access or type a starting point."), { noLocation: true })),
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
       );
@@ -1389,7 +1389,7 @@
         ends,
         ticketLink(t),
         slot,
-        window.trainStops.listFor(t, stationButton));
+        window.trainStops.listFor(t, stationButton, isHeld && isSoon && i === hold.nextRide() ? hold.follow() : null));
     }
 
     const changePrefs = p.any && !trip.isWalk ? el("button", { type: "button", className: "link", textContent: "Change preferences" }) : null;

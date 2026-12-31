@@ -18,6 +18,7 @@ window.trainHold = (() => {
   let lent = null; // from the trip planner: getFix, timeAgain, isOnScreen, redraw, update
   let held = null; // { key, goal, trip, done: how many of its steps, seen: how many of them by location }
   let locatedAt = 0;
+  let spot = null; // the last place that could be told well enough: { at, time }
 
   const unpack = (trip) => ({ ...trip, rides: trip.parts.filter((p) => p.t), leaveBy: new Date(trip.leaveBy), arriveBy: new Date(trip.arriveBy) });
   try {
@@ -43,6 +44,7 @@ window.trainHold = (() => {
   function start(key, goal, trip) {
     held = { key, goal, done: 0, seen: 0, trip: unpack({ ...trip, savedAt: undefined }) };
     locatedAt = 0;
+    spot = null;
     store();
   }
   function end() {
@@ -122,6 +124,7 @@ window.trainHold = (() => {
     locatedAt = Date.now();
     const fix = await lent.getFix().catch(() => null);
     if (!fix || fix.accuracy > AT_STOP_METERS || held !== mine) return null;
+    spot = { at: [fix.latitude, fix.longitude], time: fix.time };
     const { done, isBoarding } = placeAlong(fix);
     if (!(done > Math.max(held.done, held.seen))) return fix; // one unchecked by hand stays that way
     held.done = held.seen = done;
@@ -131,6 +134,16 @@ window.trainHold = (() => {
     return fix;
   }
 
+  // For stops.js, to tell at which stop of the ride ahead they are. note is kept with the trip:
+  // isOpen, whether they had its stops open; run, the very train; seen, a stop they were at, and when.
+  function follow() {
+    const i = nextRide();
+    const ride = `${i} ${timeOf(held.trip.parts[i], "departureTime")}`;
+    const old = held.note || {};
+    if (old.ride !== ride) held.note = { ride, isOpen: old.isOpen };
+    return { note: held.note, keep: store, spot: () => spot, isOnFoot: () => Boolean(held) && current() < i };
+  }
+
   function refresh() {
     if (!held || document.visibilityState !== "visible" || !lent.isOnScreen()) return;
     lent.update();
@@ -138,5 +151,5 @@ window.trainHold = (() => {
   }
   setInterval(refresh, REFRESH_MS);
 
-  return { setUp: (tools) => { lent = tools; }, get: () => held, isShort, start, end, drop, check, current, gone, moveOn, locate, nextRide, walkBetween, withTimes, take };
+  return { setUp: (tools) => { lent = tools; }, get: () => held, isShort, start, end, drop, check, current, gone, moveOn, locate, follow, nextRide, walkBetween, withTimes, take };
 })();

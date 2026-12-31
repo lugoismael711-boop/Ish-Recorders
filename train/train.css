@@ -240,6 +240,14 @@ button.soon { align-items: center; width: 100%; padding: 9px 0; border: 0; borde
 .stops .calls { list-style: none; margin: 6px 0 0; padding: 0; }
 .stops .calls > li { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: 0 8px; padding: 6px 0; border-top: 1px solid var(--border); }
 .stops .calls > li:first-child > div, .stops .calls > li:last-child > div { font-weight: 700; }
+.stops .calls > .passed { padding: 3px 0; border-top: 0; opacity: 0.62; }
+.stops .calls > .here { margin: 6px -3px 6px -8px; padding: 8px 6px; border: 2px solid var(--accent); border-radius: 10px; background: var(--tint-strong); }
+.stops .calls > .here + li { border-top: 0; }
+.stops .calls > .here > time { color: var(--text); font-weight: 600; }
+.stops .here .station-name { font-weight: 700; }
+.stops .where { width: fit-content; margin-bottom: 4px; padding: 1px 9px; border-radius: 99px; background: var(--accent); color: #0b1020; font-size: 0.82rem; font-weight: 700; }
+[data-era] .stops .where { color: var(--on-accent); }
+.stops .here .way { color: var(--text); }
 .stops time { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .stops .way { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; color: var(--text-dim); font-size: 0.82rem; font-weight: 500; }
 .stops .next { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 600; }

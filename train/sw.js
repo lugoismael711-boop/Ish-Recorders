@@ -5,7 +5,7 @@ const APP = "app"; // index.html and the files it names, always of one version
 const DATA = "data"; // the newest station lists, and the stops of the trips looked up
 const FONTS = "fonts";
 const LIMIT_MS = 4000; // with weak service, the copy will do after this
-const MOST_STOPS = 40;
+const MOST_STOPS = 40; // and as many answers about what can be caught there
 const ROOT = new URL("./", self.location).pathname;
 
 const filesOf = (html) => [...html.matchAll(/(?:src|href)="([\w./-]+(?:\?v=\w+)?)"/g)].map(([, file]) => file);
@@ -51,8 +51,9 @@ async function keptOrNew(request, name) {
 async function keepData(request, res) {
   const cache = await caches.open(DATA);
   await cache.put(request, res);
-  const stops = (await cache.keys()).filter(({ url }) => url.includes("/api/"));
-  for (const old of stops.slice(0, -MOST_STOPS)) await cache.delete(old);
+  const kept = (await cache.keys()).filter(({ url }) => url.includes("/api/"));
+  const isNext = ({ url }) => url.includes("next="); // asked anew all through a ride, which may not push out the stops of the rides after it
+  for (const some of [kept.filter(isNext), kept.filter((r) => !isNext(r))]) for (const old of some.slice(0, -MOST_STOPS)) await cache.delete(old);
 }
 
 async function newOrKept(request, fresh) {

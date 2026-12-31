@@ -8,7 +8,13 @@ window.trainStops = (() => {
   const BUS_WALK_METERS = 150;
   const SAME_STATION_WAIT = 30; // seconds to step off one train and onto another
   const MAX_BUSES = 12;
+  const TICK_MS = 10000;
+  const DWELL = 40; // seconds a train is still at a stop after its time there
+  const FRESH = 75; // seconds a place says where they are; hold.js looks every minute
+  const AT_STOP_METERS = 200;
+  const OTHER_TRAIN = 120; // seconds between being at a stop and its time, to be on another train than thought
   const lists = new Set();
+  let last = {}; // the stops last shown of the ride they're on, to have them at once when it's drawn again
 
   const point = (stop) => { const at = stop && stop.location && stop.location.latLng; return at && [at.latitude, at.longitude]; };
   const seconds = (date) => Math.round(Date.parse(date) / 1000);
@@ -60,10 +66,15 @@ window.trainStops = (() => {
     }).filter(({ lines }) => lines.length);
   }
 
-  // Every stop of a ride with the trains to change to, or null when they can't be had.
-  async function look(t, ride) {
+  // Every stop of a ride with the trains to change to, or null when they can't be had. note: see hold.js
+  async function look(t, ride, note = {}, isShown = false) {
     const { data } = ride;
-    const found = await getStops(ride.query).catch(() => null);
+    const { run, seen } = /path|bus/.test(ride.kind) ? {} : note;
+    const which = seen ? `&seen=${seen.id}.${seen.at}` : run ? `&run=${run}` : "";
+    let found = which && await getStops(ride.query + which).catch(() => null);
+    const isTheirs = Boolean(found && found.run);
+    if (!found && run && isShown) return null; // better than going on with another train
+    found = found || await getStops(ride.query).catch(() => null);
     if (!found) return null;
     if (ride.kind === "path") found.stops = roughTimes(found.stops.map((s) => s.id), data, seconds(t.stopDetails.departureTime), seconds(t.stopDetails.arrivalTime));
     const stops = found.stops.map((s, i) => {
@@ -71,6 +82,9 @@ window.trainStops = (() => {
       const stop = { ...s, name: s.name || station.name, place: s.place || station.at, at: s.at || seconds(t.stopDetails.arrivalTime) }; // a bus's last stop has no time of its own
       return { ...stop, changes: i ? changesAt(stop, ride) : [] };
     });
+    const there = !isTheirs && note.seen && stops.find((s) => s.id === note.seen.id);
+    const late = there ? note.seen.at - there.at : 0;
+    if (Math.abs(late) > 60) for (const s of stops) s.at += late; // the timetable doesn't know, but they were there
     const keyOf = (stop, change) => `${change.station.id}.${Math.round(stop.at + change.wait)}`;
     const asked = stops.flatMap((s) => s.changes.map((c) => keyOf(s, c)));
     const answer = asked.length ? await getStops(`next=${[...new Set(asked)].slice(0, 150)}`).catch(() => null) : null;
@@ -79,8 +93,15 @@ window.trainStops = (() => {
   }
 
   async function load(list) {
-    const { t, ride } = list;
-    const found = await look(t, ride);
+    const { t, ride, follow } = list;
+    const { note: known } = follow || {};
+    const asked = { ...known };
+    const found = await look(t, ride, asked, Boolean(list.shown));
+    if (known && (known.run !== asked.run || known.seen !== asked.seen)) return; // about another train by now
+    if (found && known && found.run && (known.seen || (!known.run && Date.parse(t.stopDetails.departureTime) < Date.now() + 60000))) {
+      Object.assign(known, { run: found.run, seen: undefined }); // from here on it's this very train
+      follow.keep();
+    }
     if (!found) {
       if (!list.shown) list.body.replaceChildren(note("Couldn't get the stops for this ride. Trying again shortly."));
       return; // or keep what's there
@@ -88,6 +109,7 @@ window.trainStops = (() => {
     const { stops } = found;
     if (list.shown) stops.forEach((s, i) => { s.buses = (list.shown.stops[i] || {}).buses; });
     list.shown = found;
+    if (known) last = { note: known, shown: found };
     draw(list);
 
     // Bus lines close to each stop; their times are looked up when asked for.
@@ -172,8 +194,56 @@ window.trainStops = (() => {
     return el("p", { className: "faster", textContent: `Faster: take the ${start}, then change to ${steps.join(", then ")}. Saves about ${Math.round(faster.saves / 60)} min.` });
   }
 
+  // ---- Where they are, on the ride of a held trip ----
+  const nearest = (stops, spot) => stops.map((s, i) => ({ i, meters: metersBetween(spot.at, s.place) })).reduce((a, b) => (b.meters < a.meters ? b : a));
+  const freshSpot = (follow) => { const spot = follow.spot(); return spot && Date.now() - spot.time < FRESH * 1000 ? spot : null; };
+
+  // The stop they're at or get to next: by location when there is one, else by when the train gets there.
+  function placeOf({ shown, ride, follow }) {
+    const { stops } = shown;
+    const now = Date.now() / 1000;
+    const spot = freshSpot(follow);
+    const close = spot && nearest(stops, spot);
+    const isHere = Boolean(close) && close.meters < AT_STOP_METERS;
+    const isWaiting = close && !isHere && !close.i && follow.isOnFoot(); // still on the way to the station, also when the train has left
+    const next = stops.findIndex((s) => s.at > now - DWELL);
+    const i = isHere || isWaiting ? close.i : next < 0 ? stops.length - 1 : next;
+    const isRough = shown.scheduled || ride.kind === "path";
+    const minutes = Math.round((stops[i].at - now) / 60);
+    const wait = minutes > 0 ? ` ${isRough ? "about " : ""}${minutes} min` : "";
+    const here = isHere ? "You're here" : isRough ? "About here" : "Now here";
+    if (!i) return { i, text: isHere ? here + (wait && ` · train in${wait}`) : `Get on here${wait && ` ·${wait}`}` };
+    if (i === stops.length - 1) return { i, text: isHere || !wait ? "Get off here" : `Get off next ·${wait}` };
+    return { i, text: isHere || !wait ? here : `Next stop ·${wait}` };
+  }
+
+  // At a stop well before or after the train they were thought to be on: goes on with the one that was there.
+  function checkTrain(list) {
+    const { follow, shown: { stops } } = list;
+    const spot = freshSpot(follow);
+    if (!spot || spot === list.checked) return;
+    list.checked = spot;
+    const { i, meters } = nearest(stops, spot);
+    const at = Math.round(spot.time / 1000);
+    if (!i || meters >= AT_STOP_METERS || Math.abs(at - stops[i].at) < OTHER_TRAIN) return;
+    Object.assign(follow.note, { run: undefined, seen: { id: stops[i].id, at } });
+    follow.keep();
+    load(list);
+  }
+
+  function tick() {
+    for (const list of lists) {
+      if (!list.follow || !list.shown || !isInView(list)) continue;
+      checkTrain(list);
+      const { i, text } = placeOf(list);
+      if (i !== list.place.i || text !== list.place.text) draw(list);
+    }
+  }
+
   function draw(list) {
     const { body, ride, shown } = list;
+    const place = list.follow ? placeOf(list) : {};
+    list.place = place;
     ride.stopIds = shown.stops.map((s) => s.id);
     const about = ride.kind === "path" ? "~" : "";
     body.replaceChildren(
@@ -183,23 +253,41 @@ window.trainStops = (() => {
         const { departureStop, arrivalStop, departureTime } = list.t.stopDetails;
         const end = i ? i === shown.stops.length - 1 && arrivalStop : departureStop; // Google's own name for it, as in the directions
         const choices = el("div");
-        return el("li", {},
+        const name = list.stationButton(end ? end.name : s.name, choices, `stop|${departureTime}|${s.id}`, !end);
+        const isPassed = i < place.i;
+        const isHere = i === place.i;
+        const row = el("li", { className: isPassed ? "passed" : isHere ? "here" : "" },
           el("time", { textContent: about + shortClock(s.at) }),
-          el("div", {}, list.stationButton(end ? end.name : s.name, choices, `stop|${departureTime}|${s.id}`, !end), choices, ...changeRows(s, ride), ...busRows(list, s)));
+          el("div", {}, isHere ? el("div", { className: "where", textContent: place.text }) : null, name, choices, ...(isPassed ? [] : [...changeRows(s, ride), ...busRows(list, s)])));
+        if (isHere) row.setAttribute("aria-current", "step");
+        return row;
       })));
   }
 
   // stationButton: makes a station's name that can be tapped to mark it as preferred or not
-  function listFor(t, stationButton) {
+  // follow: for the ride they're on or about to take, from hold.js
+  function listFor(t, stationButton, follow = null) {
     const body = el("div", {}, note("Getting the stops…"));
     const box = el("details", { className: "stops", hidden: true }, el("summary", { textContent: "All stops and transfers" }), body);
-    const list = { t, box, body, stationButton };
-    box.addEventListener("toggle", () => { if (box.open) load(list); });
+    const list = { t, box, body, stationButton, follow };
+    box.addEventListener("toggle", () => {
+      if (follow && Boolean(follow.note.isOpen) !== box.open) {
+        follow.note.isOpen = box.open;
+        follow.keep();
+      }
+      if (box.open) load(list);
+    });
     describe(t).then((ride) => {
       if (!ride) return;
       list.ride = ride;
       box.hidden = false;
       lists.add(list);
+      if (!follow || !follow.note.isOpen) return;
+      if (last.note === follow.note) {
+        list.shown = last.shown;
+        draw(list);
+      }
+      box.open = true;
     }).catch(() => {});
     return box;
   }
@@ -210,14 +298,16 @@ window.trainStops = (() => {
     for (const { t } of rides) await describe(t).then((ride) => ride && look(t, ride)).catch(() => {});
   }
 
+  const isInView = ({ box }) => box.isConnected && box.open && box.offsetParent !== null && document.visibilityState === "visible";
   function refresh() {
     for (const list of lists) {
       if (!list.box.isConnected) lists.delete(list);
-      else if (list.box.open && list.box.offsetParent !== null && document.visibilityState === "visible") load(list);
+      else if (isInView(list)) load(list);
     }
   }
   setInterval(refresh, REFRESH_MS);
-  document.addEventListener("visibilitychange", refresh);
+  setInterval(tick, TICK_MS);
+  document.addEventListener("visibilitychange", () => { tick(); refresh(); });
 
   return { listFor, getStops, describe, keep };
 })();
