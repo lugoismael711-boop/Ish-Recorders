@@ -23,4 +23,6 @@ const late=withLiveTimes(planned,[live(at(13,36),now,{late:180})],only,now).find
 // a train that set out along the way was never at the stops before that; one sent another way from here on still came the usual way
 const short=withLiveTimes(planned,[live(at(13,50),now,{from:"A15"})].map((t)=>({...t,id:idOf(at(14,14))})),only,now).find((r)=>r.key); assert.equal(short.before.length,0);
 const other=withLiveTimes(planned,[{id:idOf(at(13,40))+"07R",date,line:"D",calls:[{stop:"A15",dir:"S",at:now+60},{stop:"F12",dir:"S",at:now+400}]}],only,now).find((r)=>r.key); assert.deepEqual(other.before.map((c)=>c.stop),["D01","D10","D11","D12","D13"]);
+// points that aren't stations are no stops, also when it's the next one
+const odd=withLiveTimes(planned,[{id:idOf(at(13,38))+"07R",date,line:"D",calls:[{stop:"A29",dir:"S",at:now+20},{stop:"A24",dir:"S",at:now+60},{stop:"D14",dir:"S",at:now+180}]}],only,now,new Set(WAY)).find((r)=>r.key); assert.deepEqual([...odd.before,...odd.calls].map((c)=>c.stop),["D10","D11","D12","D13","A15","A24","D14"]);
 console.log("ALL OK");

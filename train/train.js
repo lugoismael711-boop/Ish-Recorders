@@ -1387,7 +1387,7 @@
           which === "on" ? spot : null,
           links.length ? el("div", { className: "tools" }, ...links) : null);
       };
-      const ends = el("div", { className: "ends" }, endOf("on", sd.departureStop, day + dep, spots && spots.on), el("div", {}, times, el("div", { className: "sub", textContent: stops })), endOf("off", sd.arrivalStop, arr, spots && spots.after));
+      const ends = el("div", { className: "ends" }, endOf("on", sd.departureStop, day + dep, spots && spots.on), el("div", {}, isHeld && isSoon ? onRoute.placeFor(i) : null, times, el("div", { className: "sub", textContent: stops })), endOf("off", sd.arrivalStop, arr, spots && spots.after));
       lastOff = sd.arrivalStop;
       if ((t.transitLine || {}).color) ends.style.setProperty("--line", t.transitLine.color);
       addStep(i, vehicleIcon(t), `${(t.transitLine || {}).nameShort || "Ride"} ${title}`,
@@ -1484,6 +1484,7 @@
     revealResults();
     drawRoute(trip);
     setStatus(isOffline() ? "No service right now. These are the planned times." : "");
+    onRoute.changed();
   }
 
   // As time passes: only the top changes, until the trip is about to start.
@@ -1516,7 +1517,7 @@
     openLast: () => showTab(homeTab),
   });
   hold.setUp({ getFix, timeAgain: studio.timeAgain, isOnScreen: isHeldShown, update: updateHeld, redraw: () => (isHeldShown() ? showHeld() : onRoute.changed()) });
-  onRoute.setUp({ choicesFor: studio.choicesFor, isAlong: studio.isAlong, timeAgain: studio.timeAgain, linePill, HURRY });
+  onRoute.setUp({ choicesFor: studio.choicesFor, isAlong: studio.isAlong, timeAgain: studio.timeAgain, arrivalOf: studio.arrivalOf, linePill, HURRY, isBusy: () => Boolean(bestEl.querySelector('.ends .end [aria-expanded="true"], .marks > *')) });
 
   // Every option, with the one whose steps are showing highlighted to compare it with the rest.
   function renderOthers(trips, shown, onPick) {

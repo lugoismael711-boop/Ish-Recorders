@@ -23,14 +23,14 @@ async function subwayRuns(now, at = now) {
   }
   const live = [];
   const lines = new Set();
-  const [{ runs, walks }] = await Promise.all([
+  const [{ runs, walks, stations }] = await Promise.all([
     planned(now),
     ...Object.keys(SUBWAY_FEEDS).map((feed) => subwayTrips(feed, now).then((trips) => {
       live.push(...trips);
       for (const { line } of trips) lines.add(line);
     }).catch((err) => console.error(feed, err.message))),
   ]);
-  return { runs: withLiveTimes(runs, live, lines, now), walks };
+  return { runs: withLiveTimes(runs, live, lines, now, stations), walks };
 }
 
 module.exports = async (req, res) => {

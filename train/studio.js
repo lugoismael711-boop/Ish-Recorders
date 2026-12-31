@@ -14,6 +14,7 @@ window.trainStudio = (() => {
   const FAR_METERS = 4000;
   const FAR_SECONDS = 45 * 60;
   const KNOWN_MS = 10 * 60000;
+  const PLANNED_MS = 60 * 60000; // for PATH, which has its live times from elsewhere
   const LIVE_MS = 15000;
   // Which PATH stations one train links.
   const PATH_WAYS = ["NWK HAR JSQ GRV EXP WTC", "JSQ GRV NEW HOB CHR 09S 14S 23S 33S", "HOB NEW EXP WTC"].map((way) => way.split(" ").map((s) => `PATH-${s}`));
@@ -228,7 +229,7 @@ window.trainStudio = (() => {
   // PATH and railroads share no timetable, so Google is asked. Its answer is good for any later moment it covers.
   const known = new Map();
   const knownKey = (ride) => `${namesOf(ride)} ${stopAt(ride, "from").at}>${stopAt(ride, "to").at}`;
-  const learnRides = (ride, since, rides) => known.set(knownKey(ride), [...(known.get(knownKey(ride)) || []).slice(-5), { since, until: Date.now() + KNOWN_MS, rides }]);
+  const learnRides = (ride, since, rides) => known.set(knownKey(ride), [...(known.get(knownKey(ride)) || []).slice(-5), { since, until: Date.now() + (isTrain(ride) ? PLANNED_MS : KNOWN_MS), rides }]);
   async function googleRide(ride, ready) {
     const [from, to] = [stopAt(ride, "from"), stopAt(ride, "to")];
     const leaves = (r) => Date.parse(r.t.stopDetails.departureTime) / 1000;
@@ -437,6 +438,14 @@ window.trainStudio = (() => {
   async function isAlong(t, place) {
     const [ride] = (await ridesOf({ rides: [{ t }] })) || [];
     return Boolean(ride) && isTrain(ride) && Boolean(stationAlong(ride, place));
+  }
+
+  // When the train they're on gets to where they get off (in seconds), or null when only the plan says so. run: which one it is, if that's known.
+  async function arrivalOf(t, run) {
+    const [ride] = (await ridesOf({ rides: [{ t }] })) || [];
+    if (!ride || !isTrain(ride) || ride.lines[0] === "PATH") return null;
+    const { stops } = await getStops(`line=${ride.lines}&from=${ride.from}&to=${ride.to}&at=${Math.round(Date.parse(t.stopDetails.departureTime) / 1000)}${run ? `&run=${run}` : ""}`);
+    return stops.at(-1).at;
   }
 
   // Any train between a ride's two stations, or straight on to where a later ride ends. "count" says how many rides it's for.
@@ -720,7 +729,7 @@ window.trainStudio = (() => {
   }
 
   return {
-    setUp: (tools) => { lent = tools; }, open, timeRoute, tripsLike, onTrains, sameAt, justBefore, timeAgain, choicesFor, isAlong, listRoutes, element: studioEl,
+    setUp: (tools) => { lent = tools; }, open, timeRoute, tripsLike, onTrains, sameAt, justBefore, timeAgain, choicesFor, isAlong, arrivalOf, listRoutes, element: studioEl,
     count: () => routes.length,
     lastStop: async (route) => { data = await loadStations(); return stopAt(route.rides.at(-1), "to"); },
   };

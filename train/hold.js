@@ -18,6 +18,7 @@ window.trainHold = (() => {
   let lent = null; // from the trip planner: getFix, timeAgain, isOnScreen, redraw, update
   let held = null; // { key, goal, trip, done: how many of its steps, seen: how many of them by location }
   let locatedAt = 0;
+  let where = Promise.resolve(null); // the last time locate() was asked
   let spot = null; // the last place that could be told well enough: { at, time }
 
   const unpack = (trip) => ({ ...trip, rides: trip.parts.filter((p) => p.t), leaveBy: new Date(trip.leaveBy), arriveBy: new Date(trip.arriveBy) });
@@ -44,6 +45,7 @@ window.trainHold = (() => {
   function start(key, goal, trip) {
     held = { key, goal, done: 0, seen: 0, trip: unpack({ ...trip, savedAt: undefined }) };
     locatedAt = 0;
+    where = Promise.resolve(null);
     spot = null;
     store();
   }
@@ -118,7 +120,9 @@ window.trainHold = (() => {
   }
 
   // Resolves to where they are, or to null when that says nothing about the trip.
-  async function locate() {
+  const locate = () => (where = lookAround());
+  const place = () => (Date.now() - locatedAt < LOCATE_MS ? where : locate()); // the same, but not every time
+  async function lookAround() {
     const mine = held;
     if (!mine || (mine.trip.turns || []).length || Date.now() < mine.trip.leaveBy - EARLY_MS) return null;
     locatedAt = Date.now();
@@ -151,5 +155,5 @@ window.trainHold = (() => {
   }
   setInterval(refresh, REFRESH_MS);
 
-  return { setUp: (tools) => { lent = tools; }, get: () => held, isShort, start, end, drop, check, current, gone, moveOn, locate, follow, nextRide, walkBetween, withTimes, take };
+  return { setUp: (tools) => { lent = tools; }, get: () => held, isShort, start, end, drop, check, current, gone, moveOn, locate, place, follow, nextRide, walkBetween, withTimes, take };
 })();

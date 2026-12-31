@@ -221,6 +221,10 @@ button.soon { align-items: center; width: 100%; padding: 9px 0; border: 0; borde
 .pick > span:nth-child(2) { flex: 1; min-width: 0; }
 .pick:last-child, .pick:has(+ .leg) { border-bottom: 0; }
 .pick[aria-pressed="true"] .by { color: var(--ok); }
+/* The same in the route itself, instead of the times of the next ones */
+.takes:has(.pick) + div { display: none; }
+.takes .pick { border-bottom: 1px solid var(--border); }
+.takes .hint { margin: 6px 0 8px; font-size: 0.82rem; }
 .station .away { color: var(--text-dim); font-size: 0.82rem; font-weight: 500; }
 .fold > summary { padding: 4px 0; font-weight: 600; cursor: pointer; }
 .fold > summary + * { margin-top: 10px; }

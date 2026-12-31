@@ -71,6 +71,7 @@ from where you are right now, by train, bus, car or on foot.
   On a day of changes many trains aren't in the timetable; those get the stops of one like them.
 - **Trains on your route**: while a route is held, Next trains starts with the trains that fit what's left of it, also from a station along
   the way, and when each gets you there. Tapping one puts it in the route and moves the rides after it (`onroute.js`).
+  The held route itself has the same list as **Pick your train**, for the ride to take now, and **Pick another train** for later ones.
 - **Where to stand**: under Get off, tap the car (and door) that was closest to the exit or transfer. `spots.js` shows it under
   Get on for the same ride from then on. It's kept in the browser only. Train sizes are listed at the top of that file. Until one is
   saved, `guess.js` suggests about three cars at simpler subway stations, always as a guess: by the way out closest to where they're

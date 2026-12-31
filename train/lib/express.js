@@ -45,13 +45,15 @@ function readSubwayDays(files, days, now) {
   }
   const walks = new Map();
   for (const t of rows(files["transfers.txt"]())) walks.set(t.from_stop_id, [...(walks.get(t.from_stop_id) || []), [t.to_stop_id, Number(t.min_transfer_time) || 180]]);
-  return { runs, walks };
+  return { runs, walks, stations: new Set(rows(files["stops.txt"]()).map((s) => s.stop_id)) };
 }
 
 // Swap in live times. The live feed lists every train now running, and some about to start.
 // lines: those with a working feed; without one, the timetable stands.
 // The feed leaves out the stops a train has been to, so those come from the timetable, as "before".
-function withLiveTimes(runs, live, lines, now) {
+// It also has points between stations when trains go another way, which are left out here.
+function withLiveTimes(runs, trains, lines, now, stations) {
+  const live = stations ? trains.map((t) => ({ ...t, calls: t.calls.filter((c) => stations.has(c.stop)) })) : trains;
   const keyOf = ({ date, id }) => `${date}_${shortId(id)}`;
   const isLive = new Set(live.map(keyOf));
   const byKey = new Map(runs.map((r) => [keyOf(r), r]));
