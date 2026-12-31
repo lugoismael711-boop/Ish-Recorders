@@ -424,6 +424,7 @@ div.go { cursor: default; }
 .train.small { gap: 2px; max-width: 260px; margin: 6px 0 4px; }
 .train.small > * { height: 12px; border-radius: 2px; }
 .train.small > :first-child { border-radius: 8px 2px 2px 4px; }
+.train.small > .maybe { background: repeating-linear-gradient(-45deg, var(--accent) 0 3px, transparent 3px 5px) var(--tint-strong); } /* a guess */
 
 .pill {
   display: inline-block;

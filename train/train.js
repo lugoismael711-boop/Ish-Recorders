@@ -9,6 +9,7 @@
     "routes.localizedValues",
     "routes.polyline.encodedPolyline",
     "routes.legs.startLocation",
+    "routes.legs.endLocation",
     "routes.legs.steps.travelMode",
     "routes.legs.steps.staticDuration",
     "routes.legs.steps.transitDetails",
@@ -243,8 +244,9 @@
   const RAIL = ["RAIL"];
   const BUS = ["BUS"];
 
+  const endsAt = new Map(); // address -> where Google's routes to it end
   // modes: the kinds of transport to favour, or null for all of them.
-  function fetchRoutes(origin, destination = { address: settings.home }, departAt = null, modes = trainsOnly.checked ? RAIL : null, arriveAt = null) {
+  async function fetchRoutes(origin, destination = { address: settings.home }, departAt = null, modes = trainsOnly.checked ? RAIL : null, arriveAt = null) {
     const body = {
       origin,
       destination,
@@ -254,7 +256,10 @@
     };
     if (departAt) body.departureTime = departAt.toISOString();
     if (arriveAt) body.arrivalTime = arriveAt.toISOString();
-    return callRoutes(body, FIELD_MASK);
+    const routes = await callRoutes(body, FIELD_MASK);
+    const { endLocation } = (routes[0] && routes[0].legs && routes[0].legs.at(-1)) || {};
+    if (destination.address && endLocation) endsAt.set(destination.address, endLocation.latLng);
+    return routes;
   }
 
   // ---- Without service ----
@@ -354,6 +359,7 @@
       leaveZone: zone(first, "departureTime"),
       arriveZone: zone(last, "arrivalTime"),
       start: legs[0].startLocation && legs[0].startLocation.latLng,
+      end: legs.at(-1).endLocation && legs.at(-1).endLocation.latLng,
       isLong: distanceApart(first.stopDetails.departureStop, last.stopDetails.arrivalStop) > LONG_TRIP_METERS,
       fare: fare && fare.text,
     };
@@ -655,7 +661,7 @@
     if (!best) return null;
     const ends = ({ departureStop, arrivalStop }) => [departureStop, arrivalStop].map((stop) => Object.values(placeOf(stop)));
     const drawn = plan.parts.filter((part) => part.t).map(({ via, t }) => (via && via.length ? via : ends(t.stopDetails)));
-    return { ...best, lines: isSwap ? [...drawn, ...best.lines] : trip.lines, fare: trip.fare };
+    return { ...best, end: trip.end, lines: isSwap ? [...drawn, ...best.lines] : trip.lines, fare: trip.fare };
   }
 
   async function fasterTrip(trip, destination, p) {
@@ -1318,6 +1324,7 @@
     const isHeld = Boolean(held) && held.trip === trip;
     const isSoon = leavesSoon(trip);
     const hasRides = !trip.isWalk && !trip.isDrive;
+    if (!trip.end) trip.end = endsAt.get(goal.home ? settings.home : goal.address) || (goal.home && spots[settings.home] ? toPoint(spots[settings.home]) : undefined); // a route of their own has none
     const steps = el("ul", { className: "steps" });
     const now = isHeld ? hold.current() : 0;
     const isDone = (i) => isHeld && i < held.done;
@@ -1368,7 +1375,7 @@
       const stops = [t.stopCount && `${t.stopCount} stop${t.stopCount === 1 ? "" : "s"}`, fmtSpan(last - Date.parse(sd.departureTime))].filter(Boolean).join(" · ");
       const named = isLongRide(t) && ((t.transitLine || {}).name || (t.transitLine || {}).nameShort);
       const title = [named !== company(t).name && named, t.headsign && `toward ${t.headsign}`].filter(Boolean).join(" ");
-      const spots = window.trainSpots.spotsFor(t, trip.parts.slice(trip.parts.indexOf(p) + 1).find((n) => n.type !== "walk"), goal);
+      const spots = window.trainSpots.spotsFor(t, trip.parts.slice(trip.parts.indexOf(p) + 1).find((n) => n.type !== "walk"), goal, trip.end && Object.values(trip.end));
       const endOf = (which, stop, time, spot) => {
         const choices = el("div");
         const key = `${which}|${sd.departureTime}|${(stop || {}).name}`;

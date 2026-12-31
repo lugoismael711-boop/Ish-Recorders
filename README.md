@@ -71,7 +71,11 @@ from where you are right now, by train, bus, car or on foot.
 - **Trains on your route**: while a route is held, Next trains starts with the trains that fit what's left of it, also from a station along
   the way, and when each gets you there. Tapping one puts it in the route and moves the rides after it (`onroute.js`).
 - **Where to stand**: under Get off, tap the car (and door) that was closest to the exit or transfer. `spots.js` shows it under
-  Get on for the same ride from then on. It's kept in the browser only. Train sizes are listed at the top of that file.
+  Get on for the same ride from then on. It's kept in the browser only. Train sizes are listed at the top of that file. Until one is
+  saved, `guess.js` suggests about three cars at simpler subway stations, always as a guess: by the way out closest to where they're
+  going, or by where the next train is. The stairs themselves aren't in any public list. At the 87 stations with some elevators,
+  escalators or stairs on record, 88% of those were at the cars it names for the nearest way out. It's worked out on the phone, so no
+  address is sent.
 - **Looks**: two categories in My preferences. Twelve are named after Taylor Swift's eras with a bracelet on top; six after Lisa
   Vanderpump's places with a neon sign, and a favorite from the cast who comes along with their lines. SUR with Scheana is the main
   one, until someone picks for themselves. `eras.css` has the colors and `eras.js` the rest, all drawn by hand: no photos, lyrics or
@@ -80,7 +84,8 @@ from where you are right now, by train, bus, car or on foot.
 - **Station map**: under a subway station (or PATH in Manhattan) in the directions, its outline, entrances, elevators and escalators on
   the street map (`stationmap.js`), from the MTA's open data. There are no public floor plans.
 - `node build.js` writes the station, bus stop, street and store lists from public data (they aren't committed).
-  `highways.json` is made by hand with `node tools/highways.js` when highways change.
+  `highways.json` is made by hand with `node tools/highways.js` when highways change, and `platforms.json`, for where to stand,
+  with `node tools/platforms.js` when subway stations do.
 - `node tests/onoff.cjs 393` and the others there check it in a phone-sized browser, with made-up Google answers. They need
   Playwright and the station lists from `node build.js`.
 

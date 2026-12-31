@@ -1,4 +1,4 @@
-/* Where to stand on the platform: the car nearest the way out, as saved after riding it. Kept only in this browser. */
+/* Where to stand on the platform: the car nearest the way out, as saved after riding it, or until then a guess (guess.js). Kept only in this browser. */
 window.trainSpots = (() => {
   "use strict";
 
@@ -70,6 +70,11 @@ window.trainSpots = (() => {
   }
   const carsOf = (cars) => Array.from({ length: cars }, (_, i) => [String(i + 1), `Car ${i + 1}`]);
   const small = (cars, picked) => drawing("small", Array(cars).fill([""]), picked);
+  function hatched(cars, first, last) {
+    const train = small(cars);
+    for (const piece of [...train.children].slice(first - 1, last)) piece.className = "maybe";
+    return train;
+  }
 
   // What the saved spot says: { part } of the train, or { car, cars, feet, door }, where feet is a car's length and doors count from the front.
   function describe({ part, car, cars, feet, door }, kinds, text) {
@@ -84,13 +89,29 @@ window.trainSpots = (() => {
     ];
   }
 
+  // The same for a guess, always said to be one. Nothing when the train's size leaves it too unsure.
+  const TOWARD = { front: "toward the front", middle: "near the middle", back: "toward the back" };
+  function suggest(place, kinds, text) {
+    if (place.isShared) return [el("b", { textContent: "Any car" }), ` works for ${text}, at the same platform`];
+    const [likely, other] = kinds.map((kind) => window.trainGuess.carsAt(place, kind));
+    if (!likely) return [];
+    const sub = (textContent) => el("div", { className: "sub", textContent });
+    const { part, first, last } = likely;
+    if (!first) return ["Try the ", el("b", { textContent: part }), ` of the train for ${text}`, hatched(PARTS.length, PARTS.indexOf(part) + 1, PARTS.indexOf(part) + 1), sub("Our guess from the map.")];
+    const [[cars], [others] = []] = kinds;
+    return [
+      "Try ", el("b", { textContent: `cars ${first}–${last} of ${cars}` }), ` for ${text}`, hatched(cars, first, last),
+      sub(`Our guess from the map: ${TOWARD[part]}.${other && other.first && other.last !== last ? ` If it has ${others} cars, try ${other.first}–${other.last}.` : ""}`),
+    ];
+  }
+
   function save(ride, spot) {
     spots = [...spots.filter((s) => !isSame(s, ride)), ...(spot ? [{ ...ride, ...spot }] : [])];
     try { localStorage.setItem(STORE, JSON.stringify(spots)); } catch { /* storage blocked */ }
   }
 
-  // For a ride and what comes after it: what to show where they get on, and where they get off. Null for a bus.
-  function spotsFor(t, next, goal) {
+  // For a ride and what comes after it: what to show where they get on, and where they get off. Null for a bus. end: [lat, lng] of the goal.
+  function spotsFor(t, next, goal, end) {
     const { departureStop, arrivalStop } = t.stopDetails || {};
     const [from, off] = [placeOf(departureStop), placeOf(arrivalStop)];
     if (!isTrain(t) || !from || !off) return null;
@@ -99,6 +120,7 @@ window.trainSpots = (() => {
     const kinds = kindsOf(t, ride.line);
     const key = JSON.stringify(ride);
     const [on, after] = [el("div", { className: "stand" }), el("div")];
+    let guess = null;
     const ask = (which) => {
       const before = asking;
       asking = which;
@@ -111,7 +133,7 @@ window.trainSpots = (() => {
       const spot = spots.find((s) => isSame(s, ride)) || {};
       const { part, car, door } = spot;
       const isSet = Boolean(part || car);
-      on.replaceChildren(...(isSet ? describe(spot, kinds, text) : []));
+      on.replaceChildren(...(isSet ? describe(spot, kinds, text) : guess ? suggest(guess, kinds, text) : []));
       const button = el("button", { type: "button", className: "link", ariaExpanded: String(isOpen), textContent: isSet ? `Best spot: ${part || `car ${car}`}` : "Save where to stand" });
       button.addEventListener("click", () => ask({ key: isOpen ? "" : key }));
       after.replaceChildren(button, ...(isOpen ? [picker(spot)] : []));
@@ -121,13 +143,14 @@ window.trainSpots = (() => {
       draw();
     };
     const line = (textContent) => el("div", { className: "sub", textContent });
+    const source = () => (guess ? el("div", { className: "hint" }, "Our guess uses platforms from ", el("a", { href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener", textContent: "OpenStreetMap" }), " and the MTA.") : null);
     function picker({ part, car, cars, feet, door }) {
       const done = el("button", { type: "button", className: "link", textContent: "Done" });
       done.addEventListener("click", () => ask({ key: "" }));
       if (!kinds.length) {
         const now = PARTS.indexOf(part) + 1;
         return el("div", { className: "picker" }, line(`Tap the part of the train closest to ${text}.`),
-          drawing("parts", PARTS.map((p) => [p[0].toUpperCase() + p.slice(1), `The ${p}`]), now, (n) => keep(n !== now && { part: PARTS[n - 1] })), done);
+          drawing("parts", PARTS.map((p) => [p[0].toUpperCase() + p.slice(1), `The ${p}`]), now, (n) => keep(n !== now && { part: PARTS[n - 1] })), source(), done);
       }
       const saved = kinds.findIndex(([n, size]) => n === cars && size === feet);
       const kind = asking.kind ?? Math.max(0, saved);
@@ -145,9 +168,13 @@ window.trainSpots = (() => {
         el("div", { className: "sub ends-of" }, el("span", { textContent: "◀ Front" }), el("span", { textContent: "Back" })),
         now ? line(`Car ${now}: tap the closest door, or skip this.`) : null,
         now ? drawing(now === 1 ? "doors first" : "doors", ORDER.slice(1, doorsOf(size) + 1).map((nth) => [nth, `${nth} door`]), door, (n) => keep({ car, cars, feet, ...(n !== door && { door: n }) })) : null,
-        done);
+        source(), done);
     }
     draw();
+    window.trainGuess.placeFor(t, next, end).then((place) => {
+      guess = place;
+      if (guess) draw();
+    }).catch(() => {}); // offline, or a train that's not in the lists
     return { on, after };
   }
 
