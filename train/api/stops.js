@@ -12,6 +12,8 @@ const { quickest } = require("../lib/express");
 const { BUSES, readStopTimes, callsBetween } = require("../lib/stoptimes");
 
 const CLOSE_ENOUGH = 1800; // seconds between the train asked about and the one found
+const SEEN_CLOSE = 300; // the same, for the train someone was on at a stop
+const ANOTHER = 600; // a train that has left and is this far off is another one, so only its way and pace say something
 const LONGEST_WAIT = 5400;
 const MOST_TRAINS = 16;
 const MAX_AHEAD = 60 * 86400;
@@ -33,12 +35,16 @@ function stopsBetween(runs, lines, from, to, at, now, { isFirst, key, seen }) {
     const there = seen ? calls.findIndex((c, i) => i >= on && i <= off && c.stop === seen[0]) : on;
     if (there < 0) continue;
     const wait = run.start + calls[there].leave - (seen ? seen[1] : at);
-    if (isFirst ? wait < 0 || wait > LONGEST_WAIT : !key && Math.abs(wait) >= CLOSE_ENOUGH) continue;
+    if (isFirst ? wait < 0 || wait > LONGEST_WAIT : !key && Math.abs(wait) >= (seen ? SEEN_CLOSE : CLOSE_ENOUGH)) continue;
     const score = isFirst ? run.start + calls[off].arrive : Math.abs(wait);
-    if (!best || score < best.score) best = { score, run, calls, on, off };
+    if (!best || score < best.score) best = { score, wait, run, calls, on, off };
   }
   if (!best) return null;
-  const { run, calls, on, off } = best;
+  const { wait, run, calls, on, off } = best;
+  if (!isFirst && !key && !seen && at < now && Math.abs(wait) > ANOTHER) {
+    const stops = calls.slice(on, off + 1).map((c, i) => ({ id: c.stop, at: Math.round(run.start + (i ? c.arrive : c.leave) - wait) }));
+    return { stops, dir: calls[on].dir, line: run.line, ends: calls.at(-1).stop, scheduled: true };
+  }
   const behind = run.before ? run.before.length : calls.length; // the rest is still to come, also when it should have been there by now
   const stops = calls.map((c, i) => ({ id: c.stop, at: Math.max(run.start + (i > on ? c.arrive : c.leave), i < behind ? 0 : Math.ceil(now)) }));
   return { stops: stops.slice(on, off + 1), dir: calls[on].dir, line: run.line, ends: calls.at(-1).stop, ...(keyOf(run) && { run: keyOf(run) }), ...(run.id && { scheduled: true }) };
@@ -162,3 +168,4 @@ module.exports = async (req, res) => {
     return res.end(JSON.stringify({ error: "Times not available" }));
   }
 };
+Object.assign(module.exports, { stopsBetween });

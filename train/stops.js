@@ -89,7 +89,7 @@ window.trainStops = (() => {
     const asked = stops.flatMap((s) => s.changes.map((c) => keyOf(s, c)));
     const answer = asked.length ? await getStops(`next=${[...new Set(asked)].slice(0, 150)}`).catch(() => null) : null;
     for (const s of stops) for (const c of s.changes) c.trains = answer ? answer.next[keyOf(s, c)] : null;
-    return { ...found, stops };
+    return { ...found, stops, isTheirs };
   }
 
   async function load(list) {
@@ -98,7 +98,7 @@ window.trainStops = (() => {
     const asked = { ...known };
     const found = await look(t, ride, asked, Boolean(list.shown));
     if (known && (known.run !== asked.run || known.seen !== asked.seen)) return; // about another train by now
-    if (found && known && found.run && (known.seen || (!known.run && Date.parse(t.stopDetails.departureTime) < Date.now() + 60000))) {
+    if (found && known && found.run && (known.seen ? found.isTheirs : (!known.run && Date.parse(t.stopDetails.departureTime) < Date.now() + 60000))) {
       Object.assign(known, { run: found.run, seen: undefined }); // from here on it's this very train
       follow.keep();
     }

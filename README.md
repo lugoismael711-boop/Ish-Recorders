@@ -68,6 +68,7 @@ from where you are right now, by train, bus, car or on foot.
   by hand, or by being at one of its stations (`hold.js`). It's kept in the browser only. In **All stops and transfers** the stop
   they're at, or get to next, stands out: by their location, or without one by where their train is (`stops.js`). The live feed
   leaves out the stops a train has been to, so `lib/express.js` adds those from the timetable, to keep following the same train.
+  On a day of changes many trains aren't in the timetable; those get the stops of one like them.
 - **Trains on your route**: while a route is held, Next trains starts with the trains that fit what's left of it, also from a station along
   the way, and when each gets you there. Tapping one puts it in the route and moves the rides after it (`onroute.js`).
 - **Where to stand**: under Get off, tap the car (and door) that was closest to the exit or transfer. `spots.js` shows it under

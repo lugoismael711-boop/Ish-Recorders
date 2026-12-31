@@ -5,6 +5,8 @@ const MAX_RIDES = 3;
 const HOURS_AHEAD = 4;
 const LATEST = 3600; // seconds; a train running late is still on its way after its planned end
 const GONE = 60; // seconds; a stop behind a train was at least this long ago
+const DAY = 86400;
+const SET_OUT = 240; // seconds a train may seem to have been somewhere before it set out, as the times are rough
 const SAME_WAY_CHANGE = 60; // seconds to change between trains going the same way, usually across the platform
 const WORTH_CHANGING = 60; // each extra change must save at least this many seconds
 const shortId = (id) => id.replace(/(\.[NS]).*$/, "$1"); // feeds and timetable spell the rest differently
@@ -53,21 +55,43 @@ function withLiveTimes(runs, live, lines, now) {
   const keyOf = ({ date, id }) => `${date}_${shortId(id)}`;
   const isLive = new Set(live.map(keyOf));
   const byKey = new Map(runs.map((r) => [keyOf(r), r]));
+  const before = (t) => (byKey.has(keyOf(t)) ? stopsBefore(t, byKey.get(keyOf(t)), now) : stopsBefore(t, planLike(t, runs), now, startOf(t, runs)));
   const planned = runs.filter((r) => !lines.has(r.line) || (r.start + r.calls[0].leave > now && !isLive.has(keyOf(r))));
   return planned.concat(live.filter((t) => t.calls.length).map((t) => ({
-    line: t.line, start: 0, key: keyOf(t), before: stopsBefore(t, byKey.get(keyOf(t)), now), calls: t.calls.map((c) => ({ stop: c.stop, dir: c.dir, arrive: c.at, leave: c.at })),
-  })).filter(({ before, calls }) => before.length + calls.length > 1));
+    line: t.line, start: 0, key: keyOf(t), before: before(t), calls: t.calls.map((c) => ({ stop: c.stop, dir: c.dir, arrive: c.at, leave: c.at })),
+  })).filter((t) => t.before.length + t.calls.length > 1));
 }
 
-// Where a train has been, at about the times it was there: as planned, moved by how late it is now.
-function stopsBefore({ calls }, plan, now) {
+// On a day of changes many trains aren't in the timetable. Then it's the one of the same line that's at its next stop at
+// the closest time, as they take the same way and about as long. Best is one that also goes on the same way.
+function planLike({ line, date, calls: [next, after] }, runs) {
+  let best = null;
+  for (const run of runs) {
+    if (run.line !== line || run.date !== date) continue;
+    const i = run.calls.findIndex((c) => c.stop === next.stop && c.dir === next.dir);
+    if (i < 1) continue;
+    const isOther = after && (run.calls[i + 1] || {}).stop !== after.stop;
+    const apart = Math.abs(run.start + run.calls[i].arrive - next.at) + (isOther ? DAY : 0);
+    if (!best || apart < best.apart) best = { run, apart };
+  }
+  return best && best.run;
+}
+// When a train set out: its id starts with that, in hundredths of a minute since its day began.
+function startOf({ id, date }, runs) {
+  const { start } = runs.find((r) => r.date === date) || {};
+  const at = start + Number(id.split("_")[0]) * 0.6;
+  return Number.isFinite(at) ? at : -Infinity;
+}
+
+// Where a train has been, at about the times it was there: as planned, moved by how late it is now. since: when it set out.
+function stopsBefore({ calls }, plan, now, since = -Infinity) {
   const i = plan ? plan.calls.findIndex((c) => c.stop === calls[0].stop) : 0;
   if (i < 1 || !calls[0].at) return [];
   const late = calls[0].at - plan.start - plan.calls[i].arrive;
   return plan.calls.slice(0, i).map(({ stop, dir, arrive, leave }) => {
     const [there, gone] = [arrive, leave].map((time) => Math.min(Math.round(plan.start + time + late), Math.floor(now) - GONE));
     return { stop, dir, arrive: there, leave: gone };
-  });
+  }).filter(({ leave }) => leave > since - SET_OUT);
 }
 
 // Best arrivals with one ride, then two, then three. Returns the rides of the plan worth taking, or null.
